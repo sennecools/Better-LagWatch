@@ -44,11 +44,14 @@ class ConfigTest {
                  "autoSeconds": 12, "alertCooldownSeconds": 13, "scanSeconds": 14, "scanCooldownSeconds": 15,
                  "startupGraceSeconds": 16, "autoMinTicks": 17,
                  "webUi": {"enabled": false, "bindHost": " 0.0.0.0 ", "port": 9000,
-                           "publicBaseUrl": "https://lag.example.com/watch/"}}
+                           "publicBaseUrl": "https://lag.example.com/watch/",
+                           "publicViewerUrl": "https://view.example.com/", "uploadToken": " s3cret ",
+                           "uploadUrl": "https://up.example.com/api/upload/?server=1"}}
                 """.formatted(WEBHOOK));
 
         assertEquals(new Config("ATM10", WEBHOOK, 47.5, 11, 12, 13, 14, 15, 16, 17,
-                new Config.WebUi(false, "0.0.0.0", 9000, "https://lag.example.com/watch")), Config.load(file));
+                new Config.WebUi(false, "0.0.0.0", 9000, "https://lag.example.com/watch", "https://view.example.com",
+                        "https://up.example.com/api/upload/?server=1", "s3cret")), Config.load(file));
     }
 
     @Test
@@ -152,7 +155,8 @@ class ConfigTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "null", "true", "7", "\"on\"", "[]", "{}",
-        "{\"enabled\": \"false\", \"bindHost\": 7, \"port\": \"9000\", \"publicBaseUrl\": null}"
+        "{\"enabled\": \"false\", \"bindHost\": 7, \"port\": \"9000\", \"publicBaseUrl\": null}",
+        "{\"publicViewerUrl\": null, \"uploadUrl\": 7, \"uploadToken\": []}"
     })
     void wronglyTypedWebUiUsesDefaults(String value) {
         assertEquals(Config.WebUi.DEFAULTS, webUi(value));
@@ -201,8 +205,35 @@ class ConfigTest {
         "https://example.com#top",
         "not a url"
     })
-    void rejectsInvalidPublicBaseUrl(String url) {
+    void rejectsInvalidPublicUrls(String url) {
         assertEquals("", webUi("{\"publicBaseUrl\": \"" + url + "\"}").publicBaseUrl());
+        assertEquals("", webUi("{\"publicViewerUrl\": \"" + url + "\"}").publicViewerUrl());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "example.com/upload", "ftp://example.com/upload", "https://user:pass@example.com/upload",
+        "https://example.com:0/upload", "https://example.com/upload#top", "not a url"
+    })
+    void rejectsInvalidUploadUrl(String url) {
+        assertEquals("", webUi("{\"uploadUrl\": \"" + url + "\"}").uploadUrl());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"two words", "line\\nbreak", "caf\u00e9"})
+    void rejectsTokensThatCannotBeAHeaderValue(String token) {
+        assertEquals("", webUi("{\"uploadToken\": \"" + token + "\"}").uploadToken());
+    }
+
+    @Test
+    void uploadsNeedBothUrls() {
+        String viewer = "\"publicViewerUrl\": \"https://view.example.com\"";
+        String upload = "\"uploadUrl\": \"https://up.example.com/upload\"";
+
+        assertTrue(webUi("{" + viewer + ", " + upload + "}").uploads());
+        assertFalse(webUi("{" + viewer + "}").uploads());
+        assertFalse(webUi("{" + upload + "}").uploads());
+        assertFalse(Config.WebUi.DEFAULTS.uploads());
     }
 
     private static Config.WebUi webUi(String value) {

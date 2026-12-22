@@ -41,8 +41,18 @@ public record Config(
     private static final Set<String> WEBHOOK_HOSTS =
             Set.of("discord.com", "canary.discord.com", "ptb.discord.com", "discordapp.com");
 
-    public record WebUi(boolean enabled, String bindHost, int port, String publicBaseUrl) {
+    public record WebUi(boolean enabled, String bindHost, int port, String publicBaseUrl,
+            String publicViewerUrl, String uploadUrl, String uploadToken) {
         static final WebUi DEFAULTS = new WebUi(true, "127.0.0.1", 8790, "");
+
+        public WebUi(boolean enabled, String bindHost, int port, String publicBaseUrl) {
+            this(enabled, bindHost, port, publicBaseUrl, "", "", "");
+        }
+
+        /** Without a viewer there would be no link to share, so an upload needs both URLs. */
+        public boolean uploads() {
+            return !uploadUrl.isEmpty() && !publicViewerUrl.isEmpty();
+        }
     }
 
     public Config(
@@ -153,11 +163,18 @@ public record Config(
             return WebUi.DEFAULTS;
         }
         JsonObject webUi = element.getAsJsonObject();
-        return new WebUi(
+        WebUi parsed = new WebUi(
                 bool(webUi, "enabled", WebUi.DEFAULTS.enabled),
                 bindHost(webUi),
                 integer(webUi, "port", WebUi.DEFAULTS.port, 1, MAX_PORT),
-                publicBaseUrl(webUi));
+                baseUrl(webUi, "publicBaseUrl"),
+                baseUrl(webUi, "publicViewerUrl"),
+                uploadUrl(webUi),
+                uploadToken(webUi));
+        if (parsed.uploadUrl.isEmpty() != parsed.publicViewerUrl.isEmpty()) {
+            LOGGER.warn("Config uploadUrl and publicViewerUrl must both be set, report uploads are disabled");
+        }
+        return parsed;
     }
 
     private static String bindHost(JsonObject webUi) {
@@ -178,17 +195,34 @@ public record Config(
         }
     }
 
-    private static String publicBaseUrl(JsonObject webUi) {
-        String value = string(webUi, "publicBaseUrl", WebUi.DEFAULTS.publicBaseUrl);
-        if (value.isEmpty() || isBaseUrl(value)) {
+    private static String baseUrl(JsonObject webUi, String key) {
+        String value = string(webUi, key, "");
+        if (value.isEmpty() || isHttpUrl(value) && URI.create(value).getRawQuery() == null) {
             return value.replaceFirst("/+$", "");
         }
-        LOGGER.warn("Config publicBaseUrl must be an http or https URL without credentials, query or fragment, "
-                + "ignoring it");
-        return WebUi.DEFAULTS.publicBaseUrl;
+        LOGGER.warn("Config {} must be an http or https URL without credentials, query or fragment, ignoring it", key);
+        return "";
     }
 
-    private static boolean isBaseUrl(String value) {
+    private static String uploadUrl(JsonObject webUi) {
+        String value = string(webUi, "uploadUrl", "");
+        if (value.isEmpty() || isHttpUrl(value)) {
+            return value;
+        }
+        LOGGER.warn("Config uploadUrl must be an http or https URL without credentials or fragment, ignoring it");
+        return "";
+    }
+
+    private static String uploadToken(JsonObject webUi) {
+        String value = string(webUi, "uploadToken", "");
+        if (value.matches("[\\x21-\\x7e]*")) {
+            return value;
+        }
+        LOGGER.warn("Config uploadToken must be printable ASCII without spaces, ignoring it");
+        return "";
+    }
+
+    private static boolean isHttpUrl(String value) {
         try {
             URI uri = new URI(value);
             return ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
@@ -196,7 +230,6 @@ public record Config(
                     && uri.getUserInfo() == null
                     && uri.getPort() != 0
                     && uri.getPort() <= MAX_PORT
-                    && uri.getQuery() == null
                     && uri.getFragment() == null;
         } catch (URISyntaxException e) {
             return false;

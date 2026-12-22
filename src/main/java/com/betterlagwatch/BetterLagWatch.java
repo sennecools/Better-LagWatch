@@ -14,6 +14,7 @@ import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Sampler;
 import com.betterlagwatch.report.Exports;
+import com.betterlagwatch.report.ReportUploader;
 import com.betterlagwatch.web.WebServer;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
@@ -24,13 +25,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -133,6 +135,8 @@ public final class BetterLagWatch {
         private final ExecutorService exports = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().name("BetterLagWatch export").daemon().factory());
 
+        private final ReportUploader uploader;
+
         private WebServer web;
         private Report latestWorld;
         private Session session;
@@ -143,6 +147,7 @@ public final class BetterLagWatch {
             this.server = server;
             this.config = config;
             this.watchdog = new Watchdog(config);
+            this.uploader = config.webUi().uploads() ? new ReportUploader(config) : null;
         }
 
         private void started() {
@@ -253,9 +258,7 @@ public final class BetterLagWatch {
             export(report);
             player.sendSystemMessage(Component.literal("Claim scan finished.").withStyle(ChatFormatting.GREEN));
             LagCommands.show(player, report, "top", false);
-            if (player.hasPermissions(ADMIN_PERMISSION)) {
-                sendDashboardLink(player);
-            }
+            sharePlayer(player, report);
             Overlay.finished(player, report, false);
         }
 
@@ -264,23 +267,72 @@ public final class BetterLagWatch {
                     report.scope().equals("auto") ? "Automatic lag scan" : "World scan",
                     report.mspt(), report.tps(), report.rows().size(), report.ticks());
             LOGGER.info(text);
+            boolean uploading = uploader != null && report.scope().equals("world");
             Component message = Component.literal(text).withStyle(ChatFormatting.GOLD);
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 if (player.hasPermissions(ADMIN_PERMISSION)) {
                     player.sendSystemMessage(message);
-                    sendDashboardLink(player);
+                    if (!uploading) {
+                        sendDashboardLink(player);
+                    }
                     Overlay.finished(player, report, true);
                 }
+            }
+            if (uploading) {
+                upload(report, this::sendWorldLink);
+            }
+        }
+
+        private void sharePlayer(ServerPlayer player, Report report) {
+            boolean admin = player.hasPermissions(ADMIN_PERMISSION);
+            if (uploader == null) {
+                if (admin) {
+                    sendDashboardLink(player);
+                }
+                return;
+            }
+            UUID id = player.getUUID();
+            upload(admin ? report : LagCommands.shareable(report), link -> {
+                ServerPlayer current = server.getPlayerList().getPlayer(id);
+                // An admin's upload holds server-wide data, so it is not for a player who lost that permission meanwhile.
+                if (current != null && (!admin || current.hasPermissions(ADMIN_PERMISSION))) {
+                    sendReportLink(current, link);
+                }
+            });
+        }
+
+        private void sendWorldLink(Optional<String> link) {
+            link.ifPresent(url -> LOGGER.info("World scan report is available at {}", url));
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (player.hasPermissions(ADMIN_PERMISSION)) {
+                    sendReportLink(player, link);
+                }
+            }
+        }
+
+        private void upload(Report report, Consumer<Optional<String>> onServerThread) {
+            uploader.upload(report).thenAccept(link -> server.executeIfPossible(() -> {
+                if (engine == this) {
+                    onServerThread.accept(link);
+                }
+            }));
+        }
+
+        private void sendReportLink(ServerPlayer player, Optional<String> link) {
+            if (link.isPresent()) {
+                player.sendSystemMessage(LagCommands.link("Open report: ", link.get()));
+                return;
+            }
+            player.sendSystemMessage(Component.literal("Could not share the report online. Use /lagwatch top for details.")
+                    .withStyle(ChatFormatting.YELLOW));
+            if (player.hasPermissions(ADMIN_PERMISSION)) {
+                sendDashboardLink(player);
             }
         }
 
         private void sendDashboardLink(ServerPlayer admin) {
             if (web != null) {
-                String url = web.url();
-                admin.sendSystemMessage(Component.literal("Open dashboard: " + url).withStyle(style -> style
-                        .withColor(ChatFormatting.AQUA)
-                        .withUnderlined(true)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))));
+                admin.sendSystemMessage(LagCommands.link("Open dashboard: ", web.url()));
             }
         }
 
@@ -314,6 +366,9 @@ public final class BetterLagWatch {
             if (web != null) {
                 web.close();
                 web = null;
+            }
+            if (uploader != null) {
+                uploader.close();
             }
             exports.shutdown();
             try {

@@ -468,6 +468,25 @@ class LagCommandsTest {
     }
 
     @Test
+    void sharedPlayerReportsLeaveOutServerWideData() {
+        Report report = new Report(1, "player", 160, 10, 20, 3, 4, List.of(PIPE),
+                List.of(new Report.Point(10, 20, 2_345, 42_561)),
+                List.of(new Report.ForcedTeam("Secret", 9, DIM, 0, 64, 0)));
+
+        assertEquals(new Report(1, "player", 160, 10, 20, 3, 4, List.of(PIPE)), LagCommands.shareable(report));
+    }
+
+    @Test
+    void linksOpenTheirUrl() {
+        String url = "https://view.example.com/r/1";
+
+        Component link = LagCommands.link("Open report: ", url);
+
+        assertEquals("Open report: " + url, link.getString());
+        assertEquals(new ClickEvent(ClickEvent.Action.OPEN_URL, url), link.getStyle().getClickEvent());
+    }
+
+    @Test
     void highlightNeedsAReportedAndOwnedSpot() {
         Report report = report(row(THEIRS, "block", "Secret", 90), row(MINE, "ae2_grid", "Grid", 70),
                 row(MINE, "ae2_node", "Drive", 50));

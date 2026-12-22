@@ -9,8 +9,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.BindException;
@@ -25,7 +27,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -72,6 +78,14 @@ class WebServerTest {
     private void write(String fileName, String content) throws IOException {
         Files.createDirectories(reports);
         Files.writeString(reports.resolve(fileName), content);
+    }
+
+    private void useResources(Map<String, byte[]> resources) throws IOException {
+        web.close();
+        web = WebServer.start(world, config("127.0.0.1", 0, ""), name -> {
+            byte[] content = "/web/index.html".equals(name) ? new byte[0] : resources.get(name);
+            return content == null ? null : new ByteArrayInputStream(content);
+        });
     }
 
     private HttpResponse<String> request(String method, String path) throws IOException, InterruptedException {
@@ -122,25 +136,86 @@ class WebServerTest {
     }
 
     @Test
-    void dashboardShowsFindingsBeforeTheOtherOverviewSections() throws Exception {
-        String page = get("/").body();
+    void contentSecurityPolicyAllowsOnlyBundledScripts() throws Exception {
+        List<String> policy = List.of(get("/").headers().firstValue("Content-Security-Policy").orElseThrow().split("; "));
 
-        int stats = page.indexOf("id=\"stats\"");
-        int findings = page.indexOf("id=\"top-findings\"");
-        int timeline = page.indexOf("id=\"timeline\"");
-        assertTrue(page.contains("Main Lag Sources &amp; How to Fix"));
-        assertTrue(0 < stats && stats < findings && findings < timeline);
+        assertTrue(policy.containsAll(List.of("default-src 'none'", "script-src 'self'",
+                "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'", "connect-src 'self'")),
+                policy.toString());
     }
 
     @Test
-    void dashboardLinksModsAndFindingsToTheirSourcesInADialog() throws Exception {
-        String page = get("/").body();
+    void servesEveryAssetTheBundledDashboardReferences() throws Exception {
+        Matcher references = Pattern.compile("(?:src|href)=\"(?:\\./|/)?(assets/[^\"]+)\"").matcher(get("/").body());
 
-        assertTrue(page.contains("<dialog class=\"detail\" id=\"detail\" aria-labelledby=\"detail-title\""));
-        assertTrue(page.contains("id=\"detail-title\""));
-        assertTrue(page.contains("item.rowIndices"));
-        assertTrue(page.contains("entry.rowIndex"));
-        assertTrue(page.contains("entry.inspection"));
+        while (references.find()) {
+            assertEquals(200, get("/" + references.group(1)).statusCode(), references.group(1));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "index-Bx_9-aZ1.js, text/javascript; charset=utf-8",
+            "index-Bx9aZ1.css, text/css; charset=utf-8",
+            "data-Bx9aZ1.json, application/json; charset=utf-8",
+            "logo.min-Bx9aZ1.svg, image/svg+xml",
+            "logo-Bx9aZ1.png, image/png",
+            "sans-Bx9aZ1.woff2, font/woff2"})
+    void servesBundledAssetsWithTheirType(String fileName, String expectedType) throws Exception {
+        byte[] content = {0, (byte) 0xff, 'a', '\n'};
+        useResources(Map.of("/web/assets/" + fileName, content));
+
+        HttpResponse<byte[]> response = client.send(
+                HttpRequest.newBuilder(URI.create(web.url()).resolve("/assets/" + fileName)).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+
+        assertEquals(200, response.statusCode());
+        assertEquals(expectedType, type(response));
+        assertArrayEquals(content, response.body());
+        assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElseThrow());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/assets",
+            "/assets/",
+            "/assets/missing.js",
+            "/assets/page.html",
+            "/assets/index.js.map",
+            "/assets/.js",
+            "/assets/index.js/",
+            "/assets/index.js%00.css",
+            "/assets/nested/index.js",
+            "/assets//index.js",
+            "/assets/../secret.js",
+            "/assets/..%2fsecret.js",
+            "/assets/%2e%2e/secret.js",
+            "/assets/..%5csecret.js",
+            "/assets/%252e%252e%252fsecret.js"})
+    void rejectsUnknownAssetsAndTraversal(String target) throws Exception {
+        byte[] secret = SECRET.getBytes(StandardCharsets.UTF_8);
+        useResources(Map.of(
+                "/web/assets/page.html", secret,
+                "/web/assets/index.js.map", secret,
+                "/web/assets/nested/index.js", secret,
+                "/web/assets/../secret.js", secret));
+
+        String response = raw(target);
+
+        assertTrue(response.startsWith("HTTP/1.1 404 "), response);
+        assertFalse(response.contains(SECRET), response);
+    }
+
+    @Test
+    void localReportsIsAnAliasOfReports() throws Exception {
+        write(OLD + ".json", report("2026-12-20T10:00:00Z", "world"));
+
+        HttpResponse<String> alias = get("/api/local-reports");
+
+        assertEquals(200, alias.statusCode());
+        assertEquals("application/json; charset=utf-8", type(alias));
+        assertEquals(1, list().size());
+        assertEquals(get("/api/reports").body(), alias.body());
     }
 
     @Test

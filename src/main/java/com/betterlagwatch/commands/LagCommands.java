@@ -154,8 +154,24 @@ public final class LagCommands {
 
     // Findings aggregate rows and the server-wide timeline, so players get them computed from their own rows only.
     private static List<Diagnostics.Finding> findings(Report report, List<Row> visible, boolean admin) {
-        return Diagnostics.findings(admin ? report : new Report(report.timestamp(), report.scope(), report.ticks(),
-                report.mspt(), report.tps(), report.heapBytes(), report.gcMillis(), visible));
+        return Diagnostics.findings(admin ? report : withoutServerData(report, visible));
+    }
+
+    /** A player's own report without the server-wide timeline, which only admins may see. */
+    public static Report shareable(Report report) {
+        return withoutServerData(report, report.rows());
+    }
+
+    private static Report withoutServerData(Report report, List<Row> rows) {
+        return new Report(report.timestamp(), report.scope(), report.ticks(),
+                report.mspt(), report.tps(), report.heapBytes(), report.gcMillis(), rows);
+    }
+
+    public static Component link(String label, String url) {
+        return Component.literal(label + url).withStyle(style -> style
+                .withColor(ChatFormatting.AQUA)
+                .withUnderlined(true)
+                .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url)));
     }
 
     private static boolean measured(Diagnostics.Finding finding) {

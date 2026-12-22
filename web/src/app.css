@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0B0C0E;
+  --surface: #121418;
+  --line: rgb(255 255 255 / 0.08);
+  --text: #ECEEF1;
+  --muted: #949BA6;
+  --green: #34D399;
+  --amber: #F2B84B;
+  --coral: #FF7D6E;
+  --sans: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F6F7F8;
+  --surface: #FFFFFF;
+  --line: rgb(11 12 14 / 0.12);
+  --text: #16181C;
+  --muted: #5B626D;
+  --green: #047857;
+  --amber: #A15C07;
+  --coral: #C2382B;
+}
+
+@layer base {
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+  }
+
+  option {
+    background: var(--surface);
+    color: var(--text);
+  }
+}
+
+@layer components {
+  .control {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding-inline: 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .control:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text) 7%, var(--surface));
+  }
+
+  .control:disabled {
+    opacity: 0.5;
+  }
+
+  .control-square {
+    width: 32px;
+    padding: 0;
+  }
+
+  .segment {
+    height: 26px;
+    padding-inline: 10px;
+    border-radius: 5px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .segment:hover {
+    color: var(--text);
+  }
+
+  .segment[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--text) 10%, transparent);
+    color: var(--text);
+  }
+
+  .trace {
+    stroke-dasharray: 1;
+    animation: trace 1.6s linear infinite;
+  }
+}
+
+@keyframes trace {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: -1; }
+}
+
+@media (pointer: coarse) {
+  @layer components {
+    .control { height: 40px; }
+    .control-square { width: 40px; }
+    .segment { height: 34px; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @layer components {
+    .trace { animation: none; }
+  }
+}
