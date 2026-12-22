@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "com.betterlagwatch.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "AeGridMixin",
+    "AeNodeMixin",
+    "IdPartMixin",
+    "LevelMixin",
+    "ServerLevelMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

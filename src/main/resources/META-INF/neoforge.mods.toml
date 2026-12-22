@@ -1,0 +1,55 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+issueTrackerURL = "https://github.com/sennecools/Better-LagWatch/issues"
+
+[[mods]]
+modId = "betterlagwatch"
+version = "1.0.0"
+displayName = "Better-LagWatch"
+authors = "sennecools"
+displayURL = "https://github.com/sennecools/Better-LagWatch"
+description = '''Server-side lag profiler that shows which blocks, entities and networks cost tick time. Vanilla clients can join without installing anything.'''
+
+[[dependencies.betterlagwatch]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.234,21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.betterlagwatch]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.betterlagwatch]]
+modId = "ftbteams"
+type = "optional"
+versionRange = "[2101.1,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.betterlagwatch]]
+modId = "ftbchunks"
+type = "optional"
+versionRange = "[2101.1,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.betterlagwatch]]
+modId = "ae2"
+type = "optional"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.betterlagwatch]]
+modId = "integrateddynamics"
+type = "optional"
+ordering = "AFTER"
+side = "BOTH"
+
+[[mixins]]
+config = "betterlagwatch.mixins.json"

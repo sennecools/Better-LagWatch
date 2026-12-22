@@ -1,0 +1,121 @@
+package com.betterlagwatch.core;
+
+import com.betterlagwatch.profiler.Report;
+import com.betterlagwatch.profiler.Row;
+import com.betterlagwatch.profiler.Spot;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+
+public final class Session {
+    private static final double MAX_TPS = 20.0;
+    private static final double NANOS_PER_SECOND = TimeUnit.SECONDS.toNanos(1);
+    private static final double NANOS_PER_MILLI = TimeUnit.MILLISECONDS.toNanos(1);
+
+    private final String scope;
+    private final UUID player;
+    private final Set<UUID> identities;
+    private final long lengthNanos;
+
+    private boolean started;
+    private long startNanos;
+    private long startGcMillis;
+    private long lastTickNanos;
+    private long workNanos;
+    private int ticks;
+
+    private Session(String scope, UUID player, Set<UUID> identities, int seconds) {
+        if (seconds < 1) {
+            throw new IllegalArgumentException("A session must last at least one second");
+        }
+        this.scope = scope;
+        this.player = player;
+        this.identities = Set.copyOf(identities);
+        this.lengthNanos = TimeUnit.SECONDS.toNanos(seconds);
+    }
+
+    public static Session world(int seconds) {
+        return new Session("world", null, Set.of(), seconds);
+    }
+
+    public static Session auto(int seconds) {
+        return new Session("auto", null, Set.of(), seconds);
+    }
+
+    public static Session player(UUID player, Set<UUID> identities, int seconds) {
+        return new Session("player", player, identities, seconds);
+    }
+
+    public String scope() {
+        return scope;
+    }
+
+    /** The player whose land is scanned, or null for a whole-world session. */
+    public UUID player() {
+        return player;
+    }
+
+    public int ticks() {
+        return ticks;
+    }
+
+    public boolean started() {
+        return started;
+    }
+
+    public boolean allows(UUID owner) {
+        return player == null || owner != null && identities.contains(owner);
+    }
+
+    public void start(long nowNanos, long gcMillis) {
+        if (started) {
+            throw new IllegalStateException("Session already started");
+        }
+        started = true;
+        startNanos = nowNanos;
+        startGcMillis = gcMillis;
+    }
+
+    /** Counts one whole server tick and returns true once the session has run its full length. */
+    public boolean tick(long tickStartNanos, long tickEndNanos) {
+        if (!started) {
+            throw new IllegalStateException("Session not started");
+        }
+        ticks++;
+        workNanos += tickEndNanos - tickStartNanos;
+        lastTickNanos = tickStartNanos;
+        return tickEndNanos - startNanos >= lengthNanos;
+    }
+
+    /** Drops rows the player may no longer see, and AE2 grid totals because a grid can span other claims. */
+    public List<Row> visible(List<Row> rows, Set<UUID> currentIdentities, Function<Spot, UUID> ownerId) {
+        if (player == null) {
+            return rows;
+        }
+        return rows.stream()
+                .filter(row -> !row.kind().equals("ae2_grid"))
+                .filter(row -> !row.name().equals("minecraft:player"))
+                .filter(row -> {
+                    UUID owner = ownerId.apply(row.spot());
+                    return allows(owner) && currentIdentities.contains(owner);
+                })
+                .toList();
+    }
+
+    public Report report(long timestamp, long heapBytes, long gcMillis, List<Row> rows) {
+        if (ticks == 0) {
+            throw new IllegalStateException("Session has no measured ticks");
+        }
+        return new Report(timestamp, scope, ticks, workNanos / NANOS_PER_MILLI / ticks, tps(), heapBytes,
+                Math.max(0, gcMillis - startGcMillis), rows);
+    }
+
+    private double tps() {
+        if (ticks == 1) {
+            return Math.min(MAX_TPS, NANOS_PER_SECOND / Math.max(1, workNanos));
+        }
+        return Math.min(MAX_TPS, (ticks - 1) * NANOS_PER_SECOND / Math.max(1, lastTickNanos - startNanos));
+    }
+}

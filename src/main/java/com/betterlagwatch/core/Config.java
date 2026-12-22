@@ -1,0 +1,159 @@
+package com.betterlagwatch.core;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Locale;
+import java.util.Set;
+import net.neoforged.fml.loading.FMLPaths;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public record Config(
+        String serverName,
+        String webhookUrl,
+        double thresholdMs,
+        int sustainedSeconds,
+        int autoSeconds,
+        int alertCooldownSeconds,
+        int scanSeconds,
+        int scanCooldownSeconds) {
+    static final Config DEFAULTS = new Config("Minecraft Server", "", 45, 10, 8, 300, 5, 120);
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("BetterLagWatch");
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final String FILE_NAME = "betterlagwatch.json";
+    private static final int MAX_NAME_LENGTH = 100;
+    private static final int MAX_COOLDOWN_SECONDS = 86_400;
+    private static final Set<String> WEBHOOK_HOSTS =
+            Set.of("discord.com", "canary.discord.com", "ptb.discord.com", "discordapp.com");
+
+    public static Config load() {
+        return load(FMLPaths.CONFIGDIR.get().resolve(FILE_NAME));
+    }
+
+    static Config load(Path file) {
+        try {
+            if (Files.notExists(file)) {
+                writeDefaults(file);
+                return DEFAULTS;
+            }
+            return parse(Files.readString(file));
+        } catch (IOException e) {
+            LOGGER.error("Cannot access {}, using default settings", file, e);
+        } catch (JsonParseException e) {
+            // The parser message can quote file contents, including the webhook secret.
+            LOGGER.error("{} is not a valid JSON object, using default settings; the file was left unchanged", file);
+        }
+        return DEFAULTS;
+    }
+
+    static Config parse(String json) {
+        JsonElement root = JsonParser.parseString(json);
+        if (!root.isJsonObject()) {
+            throw new JsonParseException("Expected a JSON object");
+        }
+        JsonObject object = root.getAsJsonObject();
+        return new Config(
+                name(object),
+                webhook(object),
+                number(object, "thresholdMs", DEFAULTS.thresholdMs, 1, 10_000),
+                integer(object, "sustainedSeconds", DEFAULTS.sustainedSeconds, 1, 3_600),
+                integer(object, "autoSeconds", DEFAULTS.autoSeconds, 1, 60),
+                integer(object, "alertCooldownSeconds", DEFAULTS.alertCooldownSeconds, 0, MAX_COOLDOWN_SECONDS),
+                integer(object, "scanSeconds", DEFAULTS.scanSeconds, 1, 60),
+                integer(object, "scanCooldownSeconds", DEFAULTS.scanCooldownSeconds, 0, MAX_COOLDOWN_SECONDS));
+    }
+
+    private static void writeDefaults(Path file) throws IOException {
+        Path directory = file.toAbsolutePath().getParent();
+        Files.createDirectories(directory);
+        Path temporary = Files.createTempFile(directory, FILE_NAME, ".tmp");
+        try {
+            Files.writeString(temporary, GSON.toJson(DEFAULTS) + System.lineSeparator());
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static String name(JsonObject object) {
+        String value = string(object, "serverName", DEFAULTS.serverName);
+        if (value.isEmpty() || value.length() > MAX_NAME_LENGTH || value.chars().anyMatch(Character::isISOControl)) {
+            LOGGER.warn("Config serverName must be 1 to {} printable characters, using \"{}\"",
+                    MAX_NAME_LENGTH, DEFAULTS.serverName);
+            return DEFAULTS.serverName;
+        }
+        return value;
+    }
+
+    private static String webhook(JsonObject object) {
+        String value = string(object, "webhookUrl", DEFAULTS.webhookUrl);
+        if (value.isEmpty() || isDiscordWebhook(value)) {
+            return value;
+        }
+        LOGGER.warn("Config webhookUrl is not an https Discord webhook URL, webhook alerts are disabled");
+        return "";
+    }
+
+    private static boolean isDiscordWebhook(String value) {
+        try {
+            URI uri = new URI(value);
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && uri.getHost() != null
+                    && WEBHOOK_HOSTS.contains(uri.getHost().toLowerCase(Locale.ROOT))
+                    && uri.getUserInfo() == null
+                    && uri.getPort() == -1
+                    && uri.getPath().matches("/api/(v\\d+/)?webhooks/\\d+/[\\w-]+");
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    private static String string(JsonObject object, String key, String fallback) {
+        JsonElement element = object.get(key);
+        if (element == null) {
+            return fallback;
+        }
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+            LOGGER.warn("Config {} must be a string, using the default", key);
+            return fallback;
+        }
+        return element.getAsString().strip();
+    }
+
+    private static int integer(JsonObject object, String key, int fallback, int min, int max) {
+        double value = number(object, key, fallback, min, max);
+        if (value != Math.rint(value)) {
+            LOGGER.warn("Config {} must be a whole number, using {}", key, fallback);
+            return fallback;
+        }
+        return (int) value;
+    }
+
+    private static double number(JsonObject object, String key, double fallback, double min, double max) {
+        JsonElement element = object.get(key);
+        if (element == null) {
+            return fallback;
+        }
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+            LOGGER.warn("Config {} must be a number, using {}", key, fallback);
+            return fallback;
+        }
+        double value = element.getAsDouble();
+        double bounded = Math.clamp(value, min, max);
+        if (bounded != value) {
+            LOGGER.warn("Config {} must be between {} and {}, using {}", key, min, max, bounded);
+        }
+        return bounded;
+    }
+}
