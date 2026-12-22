@@ -8,6 +8,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.StringUtil;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -15,9 +16,13 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 @EventBusSubscriber(modid = BetterLagWatch.MOD_ID)
 public record HeatmapPayload(List<Entry> entries) implements CustomPacketPayload {
-    public static final int MAX_ENTRIES = 256;
+    public static final int MAX_ENTRIES = 1024;
+    // Together with MAX_ENTRIES these keep a full heatmap under the 1 MiB custom payload limit.
+    static final int MAX_DIM_LENGTH = 512;
+    static final int MAX_LABEL_LENGTH = 128;
+    // Not "heatmap": clients using that id reject over 256 entries, and a version mismatch would block their login.
     public static final Type<HeatmapPayload> TYPE =
-            new Type<>(ResourceLocation.fromNamespaceAndPath(BetterLagWatch.MOD_ID, "heatmap"));
+            new Type<>(ResourceLocation.fromNamespaceAndPath(BetterLagWatch.MOD_ID, "nearby_heatmap"));
     public static final StreamCodec<ByteBuf, HeatmapPayload> STREAM_CODEC =
             Entry.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_ENTRIES)).map(HeatmapPayload::new, HeatmapPayload::entries);
 
@@ -56,12 +61,16 @@ public record HeatmapPayload(List<Entry> entries) implements CustomPacketPayload
 
     public record Entry(String dim, int x, int y, int z, double microsPerTick, String label) {
         static final StreamCodec<ByteBuf, Entry> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, Entry::dim,
+                ByteBufCodecs.stringUtf8(MAX_DIM_LENGTH), Entry::dim,
                 ByteBufCodecs.VAR_INT, Entry::x,
                 ByteBufCodecs.VAR_INT, Entry::y,
                 ByteBufCodecs.VAR_INT, Entry::z,
                 ByteBufCodecs.DOUBLE, Entry::microsPerTick,
-                ByteBufCodecs.STRING_UTF8, Entry::label,
+                ByteBufCodecs.stringUtf8(MAX_LABEL_LENGTH), Entry::label,
                 Entry::new);
+
+        public Entry {
+            label = StringUtil.truncateStringIfNecessary(label, MAX_LABEL_LENGTH, true);
+        }
     }
 }

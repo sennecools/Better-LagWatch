@@ -3,6 +3,7 @@ package com.betterlagwatch.core;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Spot;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -18,13 +19,12 @@ public final class Session {
     private final UUID player;
     private final Set<UUID> identities;
     private final long lengthNanos;
+    private final List<Sample> samples = new ArrayList<>();
 
     private boolean started;
     private long startNanos;
     private long startGcMillis;
-    private long lastTickNanos;
     private long workNanos;
-    private int ticks;
 
     private Session(String scope, UUID player, Set<UUID> identities, int seconds) {
         if (seconds < 1) {
@@ -58,7 +58,7 @@ public final class Session {
     }
 
     public int ticks() {
-        return ticks;
+        return samples.size();
     }
 
     public boolean started() {
@@ -79,13 +79,13 @@ public final class Session {
     }
 
     /** Counts one whole server tick and returns true once the session has run its full length. */
-    public boolean tick(long tickStartNanos, long tickEndNanos) {
+    public boolean tick(long tickStartNanos, long tickEndNanos, int entities, int chunks) {
         if (!started) {
             throw new IllegalStateException("Session not started");
         }
-        ticks++;
-        workNanos += tickEndNanos - tickStartNanos;
-        lastTickNanos = tickStartNanos;
+        long tickNanos = tickEndNanos - tickStartNanos;
+        samples.add(new Sample(tickStartNanos, tickNanos, entities, chunks));
+        workNanos += tickNanos;
         return tickEndNanos - startNanos >= lengthNanos;
     }
 
@@ -105,17 +105,35 @@ public final class Session {
     }
 
     public Report report(long timestamp, long heapBytes, long gcMillis, List<Row> rows) {
-        if (ticks == 0) {
+        if (samples.isEmpty()) {
             throw new IllegalStateException("Session has no measured ticks");
         }
-        return new Report(timestamp, scope, ticks, workNanos / NANOS_PER_MILLI / ticks, tps(), heapBytes,
-                Math.max(0, gcMillis - startGcMillis), rows);
+        return new Report(timestamp, scope, ticks(), workNanos / NANOS_PER_MILLI / ticks(), tps(), heapBytes,
+                Math.max(0, gcMillis - startGcMillis), rows, timeline());
     }
 
     private double tps() {
-        if (ticks == 1) {
-            return Math.min(MAX_TPS, NANOS_PER_SECOND / Math.max(1, workNanos));
+        if (samples.size() == 1) {
+            return tps(1, workNanos);
         }
-        return Math.min(MAX_TPS, (ticks - 1) * NANOS_PER_SECOND / Math.max(1, lastTickNanos - startNanos));
+        return tps(samples.size() - 1, samples.getLast().startNanos() - startNanos);
+    }
+
+    private List<Report.Point> timeline() {
+        List<Report.Point> points = new ArrayList<>(samples.size());
+        for (int i = 0; i < samples.size(); i++) {
+            Sample sample = samples.get(i);
+            // The last tick has no successor to measure its full interval against, so only its own work counts.
+            long interval = i + 1 < samples.size() ? samples.get(i + 1).startNanos() - sample.startNanos() : sample.workNanos();
+            points.add(new Report.Point(sample.workNanos() / NANOS_PER_MILLI, tps(1, interval), sample.entities(), sample.chunks()));
+        }
+        return points;
+    }
+
+    private static double tps(int ticks, long nanos) {
+        return Math.min(MAX_TPS, ticks * NANOS_PER_SECOND / Math.max(1, nanos));
+    }
+
+    private record Sample(long startNanos, long workNanos, int entities, int chunks) {
     }
 }

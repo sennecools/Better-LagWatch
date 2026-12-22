@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Spot;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -65,17 +66,17 @@ class SessionTest {
     void handlesNegativeNanoTime() {
         Session session = Session.world(1);
         session.start(-2_000 * MS, 0);
-        assertFalse(session.tick(-2_000 * MS, -1_900 * MS));
-        assertTrue(session.tick(-1_050 * MS, -1_000 * MS));
+        assertFalse(session.tick(-2_000 * MS, -1_900 * MS, 0, 0));
+        assertTrue(session.tick(-1_050 * MS, -1_000 * MS, 0, 0));
     }
 
     @Test
     void reportAveragesTheMeasuredTicks() {
         Session session = Session.auto(1);
         session.start(0, 700);
-        assertFalse(session.tick(0, 60 * MS));
-        assertFalse(session.tick(100 * MS, 120 * MS));
-        assertFalse(session.tick(200 * MS, 240 * MS));
+        assertFalse(session.tick(0, 60 * MS, 0, 0));
+        assertFalse(session.tick(100 * MS, 120 * MS, 0, 0));
+        assertFalse(session.tick(200 * MS, 240 * MS, 0, 0));
         Report report = session.report(123, 456, 730, List.of());
         assertEquals(123, report.timestamp());
         assertEquals("auto", report.scope());
@@ -87,11 +88,43 @@ class SessionTest {
     }
 
     @Test
+    void timelineKeepsEveryTickInOrder() {
+        Session session = Session.world(1);
+        session.start(-500 * MS, 0);
+        session.tick(-500 * MS, -400 * MS, 10, 100);
+        session.tick(-375 * MS, -365 * MS, 12, 101);
+        session.tick(-325 * MS, -324 * MS, 11, 99);
+        session.tick(-320 * MS, -120 * MS, 9, 98);
+        Report report = session.report(0, 0, 0, List.of());
+        assertEquals(List.of(
+                new Report.Point(100, 8, 10, 100),
+                new Report.Point(10, 20, 12, 101),
+                new Report.Point(1, 20, 11, 99),
+                new Report.Point(200, 5, 9, 98)), report.timeline());
+        assertEquals(report.ticks(), report.timeline().size());
+        assertEquals(report.mspt(), report.timeline().stream().mapToDouble(Report.Point::mspt).average().orElseThrow(), 1e-9);
+    }
+
+    @Test
+    void reportWithoutTimelineHasAnEmptyOne() {
+        assertEquals(List.of(), new Report(0, "world", 1, 1, 20, 0, 0, List.of()).timeline());
+    }
+
+    @Test
+    void reportTimelineIsASnapshot() {
+        List<Report.Point> points = new ArrayList<>(List.of(new Report.Point(1, 20, 2, 3)));
+        Report report = new Report(0, "world", 1, 1, 20, 0, 0, List.of(), points);
+        points.clear();
+        assertEquals(1, report.timeline().size());
+        assertThrows(UnsupportedOperationException.class, () -> report.timeline().clear());
+    }
+
+    @Test
     void tpsIsCappedWhenTheServerCatchesUp() {
         Session session = Session.world(1);
         session.start(0, 0);
-        session.tick(0, MS);
-        session.tick(2 * MS, 3 * MS);
+        session.tick(0, MS, 0, 0);
+        session.tick(2 * MS, 3 * MS, 0, 0);
         assertEquals(20.0, session.report(0, 0, 0, List.of()).tps(), 1e-9);
     }
 
@@ -99,7 +132,7 @@ class SessionTest {
     void singleHugeTickStillGivesATps() {
         Session session = Session.world(1);
         session.start(0, 0);
-        assertTrue(session.tick(0, 4_000 * MS));
+        assertTrue(session.tick(0, 4_000 * MS, 0, 0));
         assertEquals(0.25, session.report(0, 0, 0, List.of()).tps(), 1e-9);
     }
 
@@ -130,7 +163,7 @@ class SessionTest {
         assertThrows(IllegalArgumentException.class, () -> Session.world(0));
         Session session = Session.world(1);
         assertFalse(session.started());
-        assertThrows(IllegalStateException.class, () -> session.tick(0, 1));
+        assertThrows(IllegalStateException.class, () -> session.tick(0, 1, 0, 0));
         session.start(0, 0);
         assertTrue(session.started());
         assertThrows(IllegalStateException.class, () -> session.start(0, 0));
@@ -140,7 +173,7 @@ class SessionTest {
     private static int run(Session session, long intervalMillis, long workMillis) {
         session.start(0, 0);
         long tickStart = 0;
-        while (!session.tick(tickStart, tickStart + workMillis * MS)) {
+        while (!session.tick(tickStart, tickStart + workMillis * MS, 0, 0)) {
             tickStart += intervalMillis * MS;
         }
         return session.ticks();

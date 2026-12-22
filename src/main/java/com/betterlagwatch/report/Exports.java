@@ -1,6 +1,7 @@
 package com.betterlagwatch.report;
 
 import com.betterlagwatch.core.Config;
+import com.betterlagwatch.profiler.GridStats;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Spot;
@@ -17,13 +18,16 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 public final class Exports {
     static final int TOP_ROWS = 20;
+    private static final String TARGET_SEPARATOR = " -> ";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Exports.class);
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
@@ -31,7 +35,8 @@ public final class Exports {
             DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS", Locale.ROOT).withZone(ZoneOffset.UTC);
     private static final String TOTALS_NOTE = "Row and kind times are inclusive averages in microseconds per server tick. "
             + "ae2_node time is part of ae2_grid time; mod, chunk and tracked totals count it once. "
-            + "Percent is the share of MSPT. Calls are counted over the whole scan.";
+            + "Percent is the share of MSPT. Calls are counted over the whole scan. "
+            + "Grid service times are microseconds per server tick; a grid count of -1 is unknown.";
 
     private Exports() {
     }
@@ -74,6 +79,14 @@ public final class Exports {
         root.addProperty("gc_ms", report.gcMillis());
         root.addProperty("tracked_us_per_tick", round(breakdown.trackedMicros()));
 
+        JsonArray diagnostics = new JsonArray();
+        Diagnostics.hints(report.rows(), report.ticks()).forEach(diagnostics::add);
+        root.add("diagnostics", diagnostics);
+
+        JsonArray timeline = new JsonArray();
+        report.timeline().forEach(point -> timeline.add(pointJson(point)));
+        root.add("timeline", timeline);
+
         JsonArray mods = new JsonArray();
         for (Breakdown.Total<String> total : breakdown.mods()) {
             JsonObject mod = new JsonObject();
@@ -112,6 +125,26 @@ public final class Exports {
         target.addProperty("tp", total.hottest().tp());
     }
 
+    private static JsonObject pointJson(Report.Point point) {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("mspt", round(point.mspt()));
+        entry.addProperty("tps", round(point.tps()));
+        entry.addProperty("entities", point.entities());
+        entry.addProperty("chunks", point.chunks());
+        return entry;
+    }
+
+    private static JsonObject gridJson(GridStats grid) {
+        JsonObject services = new JsonObject();
+        grid.services().forEach((name, micros) -> services.addProperty(name, round(micros)));
+        JsonObject entry = new JsonObject();
+        entry.addProperty("nodes", grid.nodes());
+        entry.addProperty("storageBuses", grid.storageBuses());
+        entry.addProperty("activeCpus", grid.activeCpus());
+        entry.add("services", services);
+        return entry;
+    }
+
     private static JsonObject rowJson(Row row, double mspt) {
         JsonObject entry = new JsonObject();
         entry.addProperty("name", row.name());
@@ -121,11 +154,15 @@ public final class Exports {
         entry.addProperty("x", row.spot().x());
         entry.addProperty("y", row.spot().y());
         entry.addProperty("z", row.spot().z());
-        entry.addProperty("side", row.side());
+        entry.addProperty("side", side(row));
+        entry.addProperty("target", target(row));
         entry.addProperty("us_per_tick", round(row.micros()));
         entry.addProperty("percent", round(row.percent(mspt)));
         entry.addProperty("calls", row.calls());
         entry.addProperty("tp", row.tp());
+        if (row.grid() != null) {
+            entry.add("grid", gridJson(row.grid()));
+        }
         return entry;
     }
 
@@ -141,6 +178,18 @@ public final class Exports {
         out.append("- Heap: ").append(report.heapBytes() / (1024 * 1024)).append(" MiB\n");
         out.append("- GC: ").append(report.gcMillis()).append(" ms\n");
         out.append("- Tracked: ").append(number(breakdown.trackedMicros())).append(" µs/t\n");
+
+        out.append("\n## Diagnostics\n\n");
+        List<String> hints = Diagnostics.hints(report.rows(), report.ticks());
+        for (String hint : hints.isEmpty() ? List.of("None") : hints) {
+            out.append("- ").append(cell(hint)).append('\n');
+        }
+
+        if (!report.timeline().isEmpty()) {
+            out.append("\n## Timeline\n\n");
+            header(out, "Ticks", "Average MSPT", "Max MSPT", "Min TPS", "Max entities", "Max chunks");
+            timeline(out, report.timeline());
+        }
 
         out.append("\n## Kinds\n\n");
         header(out, "Kind", "µs/t", "Rows");
@@ -161,16 +210,63 @@ public final class Exports {
                     number(total.percent(mspt)), String.valueOf(total.sources()), total.hottest().name(), total.hottest().tp());
         }
 
+        List<Row> grids = breakdown.kinds().values().stream().flatMap(List::stream).filter(row -> row.grid() != null).toList();
+        if (!grids.isEmpty()) {
+            section(out, "Grid stats", grids.size());
+            header(out, "Name", "Owner", "Dimension", "Position", "µs/t", "Nodes", "Storage buses", "Active CPUs", "Services µs/t");
+            for (Row row : top(grids)) {
+                GridStats grid = row.grid();
+                line(out, row.name(), row.owner(), row.spot().dim(), position(row.spot()), number(row.micros()),
+                        count(grid.nodes()), count(grid.storageBuses()), count(grid.activeCpus()), services(grid));
+            }
+        }
+
         for (Map.Entry<String, List<Row>> kind : breakdown.kinds().entrySet()) {
             section(out, "Top " + cell(kind.getKey()), kind.getValue().size());
-            header(out, "Name", "Mod", "Owner", "Dimension", "Position", "Side", "µs/t", "%", "Calls", "TP");
+            header(out, "Name", "Mod", "Owner", "Dimension", "Position", "Side", "Target", "µs/t", "%", "Calls", "TP");
             for (Row row : top(kind.getValue())) {
-                Spot spot = row.spot();
-                line(out, row.name(), row.mod(), row.owner(), spot.dim(), spot.x() + " " + spot.y() + " " + spot.z(),
-                        row.side(), number(row.micros()), number(row.percent(mspt)), String.valueOf(row.calls()), row.tp());
+                line(out, row.name(), row.mod(), row.owner(), row.spot().dim(), position(row.spot()),
+                        side(row), target(row), number(row.micros()), number(row.percent(mspt)), String.valueOf(row.calls()), row.tp());
             }
         }
         return out.toString();
+    }
+
+    private static void timeline(StringBuilder out, List<Report.Point> points) {
+        int window = Math.ceilDiv(points.size(), TOP_ROWS);
+        for (int start = 0; start < points.size(); start += window) {
+            int end = Math.min(start + window, points.size());
+            List<Report.Point> ticks = points.subList(start, end);
+            DoubleSummaryStatistics mspt = ticks.stream().mapToDouble(Report.Point::mspt).summaryStatistics();
+            line(out, (start + 1) + "-" + end, number(mspt.getAverage()), number(mspt.getMax()),
+                    number(ticks.stream().mapToDouble(Report.Point::tps).min().orElseThrow()),
+                    String.valueOf(ticks.stream().mapToInt(Report.Point::entities).max().orElseThrow()),
+                    String.valueOf(ticks.stream().mapToInt(Report.Point::chunks).max().orElseThrow()));
+        }
+    }
+
+    private static String side(Row row) {
+        int separator = row.side().indexOf(TARGET_SEPARATOR);
+        return separator < 0 ? row.side() : row.side().substring(0, separator);
+    }
+
+    private static String target(Row row) {
+        int separator = row.side().indexOf(TARGET_SEPARATOR);
+        return separator < 0 ? null : row.side().substring(separator + TARGET_SEPARATOR.length());
+    }
+
+    private static String position(Spot spot) {
+        return spot.x() + " " + spot.y() + " " + spot.z();
+    }
+
+    private static String services(GridStats grid) {
+        return grid.services().entrySet().stream()
+                .map(service -> service.getKey() + ": " + number(service.getValue()))
+                .collect(Collectors.joining(", "));
+    }
+
+    private static String count(int value) {
+        return value == GridStats.UNKNOWN ? "unknown" : String.valueOf(value);
     }
 
     private static <T> List<T> top(List<T> entries) {

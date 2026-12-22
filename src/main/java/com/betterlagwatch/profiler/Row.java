@@ -1,8 +1,16 @@
 package com.betterlagwatch.profiler;
 
-public record Row(Spot spot, String kind, String name, String mod, String side, String owner, double micros, long calls) {
+public record Row(Spot spot, String kind, String name, String mod, String side, String owner, double micros, long calls, GridStats grid) {
+    public Row(Spot spot, String kind, String name, String mod, String side, String owner, double micros, long calls) {
+        this(spot, kind, name, mod, side, owner, micros, calls, null);
+    }
+
     public String tp() {
         return "/lagwatch tp " + spot.dim() + " " + spot.x() + " " + spot.y() + " " + spot.z();
+    }
+
+    Row withGrid(GridStats grid) {
+        return new Row(spot, kind, name, mod, side, owner, micros, calls, grid);
     }
 
     public double percent(double mspt) {

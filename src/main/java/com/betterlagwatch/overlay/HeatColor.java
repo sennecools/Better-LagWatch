@@ -1,5 +1,7 @@
 package com.betterlagwatch.overlay;
 
+import java.util.Locale;
+
 public enum HeatColor {
     GREEN(0x3DDC5B, 0),
     YELLOW(0xFFE135, 1_000),
@@ -7,7 +9,7 @@ public enum HeatColor {
     RED(0xFF2A2A, 5_000);
 
     static final long PULSE_MILLIS = 1_000;
-    private static final double PULSE_LOW = 0.4;
+    private static final double PULSE_LOW = 0.7;
 
     private final int rgb;
     private final double minMicros;
@@ -25,6 +27,12 @@ public enum HeatColor {
             return ORANGE;
         }
         return microsPerTick >= YELLOW.minMicros ? YELLOW : GREEN;
+    }
+
+    /** The time with its unit, in milliseconds from the point where microseconds would round to 1000.0. */
+    static String time(double microsPerTick) {
+        return microsPerTick < 999.95 ? String.format(Locale.ROOT, "%.1f µs/t", microsPerTick)
+                : String.format(Locale.ROOT, "%.2f ms/t", microsPerTick / 1_000.0);
     }
 
     public int rgb() {

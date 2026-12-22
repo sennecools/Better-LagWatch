@@ -8,6 +8,7 @@ import com.betterlagwatch.core.Cooldowns;
 import com.betterlagwatch.core.Session;
 import com.betterlagwatch.core.Watchdog;
 import com.betterlagwatch.integration.Claims;
+import com.betterlagwatch.profiler.EntityCounter;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Sampler;
@@ -31,6 +32,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.bus.api.EventPriority;
@@ -200,10 +202,22 @@ public final class BetterLagWatch {
             if (watchdog.tick(now, now - tickStartNanos)) {
                 autoPending = true;
             }
-            if (session != null && session.started() && session.tick(tickStartNanos, now)) {
+            if (session != null && session.started() && sample(now)) {
                 finish();
             }
             Highlights.tick(server);
+            Overlay.tick(server);
+        }
+
+        // Runs after the tick's end time is taken, so counting never inflates the measured MSPT.
+        private boolean sample(long tickEndNanos) {
+            int entities = 0;
+            int chunks = 0;
+            for (ServerLevel level : server.getAllLevels()) {
+                entities += ((EntityCounter) level).betterlagwatch$entityCount();
+                chunks += level.getChunkSource().getLoadedChunksCount();
+            }
+            return session.tick(tickStartNanos, tickEndNanos, entities, chunks);
         }
 
         private void finish() {

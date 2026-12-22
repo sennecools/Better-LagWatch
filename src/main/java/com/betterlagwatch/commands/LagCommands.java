@@ -2,9 +2,11 @@ package com.betterlagwatch.commands;
 
 import com.betterlagwatch.BetterLagWatch;
 import com.betterlagwatch.integration.Claims;
+import com.betterlagwatch.profiler.GridStats;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Spot;
+import com.betterlagwatch.report.Diagnostics;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -32,6 +34,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static net.minecraft.commands.Commands.argument;
@@ -88,16 +91,24 @@ public final class LagCommands {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal(String.format(Locale.ROOT, "Lag %s (%s, %d ticks): %.2f ms/tick, %.1f TPS",
                 view, report.scope(), report.ticks(), report.mspt(), report.tps())).withStyle(ChatFormatting.GOLD));
-        Stream<Row> rows = visible(report.rows(), admin, owned);
+        List<Row> rows = visible(report.rows(), admin, owned).toList();
         switch (view) {
-            case "top" -> rows.limit(MAX_LISTED).forEach(row -> lines.add(line(row, report.mspt(), admin)));
-            case "ae2" -> rows.filter(row -> row.kind().startsWith("ae2_")).limit(MAX_LISTED)
-                    .forEach(row -> lines.add(line(row, report.mspt(), admin)));
-            case "chunks" -> chunks(rows).stream().limit(MAX_LISTED).forEach(chunk -> lines.add(line(chunk, admin)));
+            case "top" -> {
+                rows.stream().limit(MAX_LISTED).forEach(row -> lines.add(line(row, report.mspt(), admin)));
+                Diagnostics.hints(rows, report.ticks()).forEach(hint -> lines.add(gray("Hint: " + hint)));
+            }
+            case "ae2" -> rows.stream().filter(row -> row.kind().startsWith("ae2_")).limit(MAX_LISTED).forEach(row -> {
+                lines.add(line(row, report.mspt(), admin));
+                if (row.grid() != null) {
+                    lines.addAll(details(row.grid()));
+                }
+            });
+            case "chunks" -> chunks(rows.stream()).stream().limit(MAX_LISTED)
+                    .forEach(chunk -> lines.add(line(chunk, admin)));
             default -> throw new IllegalArgumentException("Unknown view: " + view);
         }
         if (lines.size() == 1) {
-            lines.add(Component.literal("Nothing measured here.").withStyle(ChatFormatting.GRAY));
+            lines.add(gray("Nothing measured here."));
         }
         return lines;
     }
@@ -133,6 +144,29 @@ public final class LagCommands {
                 .withColor(ChatFormatting.WHITE)
                 .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(details)))));
         return buttons(text, row, admin);
+    }
+
+    private static List<Component> details(GridStats grid) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(gray("  Nodes: " + known(grid.nodes()) + ", storage buses: " + known(grid.storageBuses())
+                + ", active CPUs: " + known(grid.activeCpus())));
+        if (!grid.services().isEmpty()) {
+            lines.add(gray(grid.services().entrySet().stream()
+                    .sorted(Map.Entry.<String, Double>comparingByValue().reversed()
+                            .thenComparing(Map.Entry.comparingByKey()))
+                    .map(service -> service.getKey() + " " + (service.getValue() < 0 ? "unknown"
+                            : String.format(Locale.ROOT, "%.1f µs/t", service.getValue())))
+                    .collect(Collectors.joining(", ", "  Services: ", ""))));
+        }
+        return lines;
+    }
+
+    private static String known(int count) {
+        return count < 0 ? "unknown" : Integer.toString(count);
+    }
+
+    private static Component gray(String text) {
+        return Component.literal(text).withStyle(ChatFormatting.GRAY);
     }
 
     private static Component line(ChunkLoad chunk, boolean admin) {
@@ -223,11 +257,13 @@ public final class LagCommands {
             source.sendFailure(Component.translatable("commands.teleport.invalidPosition"));
             return 0;
         }
-        double micros = find(reports(player, true), spot, true, owned -> true).map(Row::micros).orElse(0.0);
         // One block up so the player lands on top of the source instead of inside it.
         player.teleportTo(level, spot.x() + 0.5, spot.y() + 1.0, spot.z() + 0.5, Set.of(),
                 player.getYRot(), player.getXRot());
-        Highlights.show(player, spot, micros);
+        if (!Overlay.afterTeleport(player)) {
+            Highlights.show(player, spot,
+                    find(reports(player, true), spot, true, owned -> true).map(Row::micros).orElse(0.0));
+        }
         source.sendSuccess(() -> Component.literal("Teleported to " + place(spot)), true);
         return 1;
     }

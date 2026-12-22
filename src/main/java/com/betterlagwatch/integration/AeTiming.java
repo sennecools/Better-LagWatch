@@ -26,7 +26,17 @@ public final class AeTiming {
 
     public static void grid(Object grid, Operation<Void> original, Object... args) {
         Source source = Ae.API == null ? null : Ae.API.pivot(grid);
-        time(GRID_KIND, source, original, args);
+        if (source == null) {
+            original.call(args);
+            return;
+        }
+        AeServices.begin(source);
+        try {
+            time(GRID_KIND, source, original, args);
+        } finally {
+            AeServices.end();
+        }
+        AeServices.sampleStats(grid, source);
     }
 
     public static Object node(Object tracker, Operation<Object> original, Object... args) {
@@ -44,6 +54,23 @@ public final class AeTiming {
         } finally {
             Sampler.record(source.spot(), kind, source.label(kind), source.id().getNamespace(), source.side(), System.nanoTime() - start);
         }
+    }
+
+    static Class<?> type(String name) throws ClassNotFoundException {
+        return Class.forName(name, false, AeTiming.class.getClassLoader());
+    }
+
+    static MethodHandle getter(Class<?> owner, String name, Class<?> declared, Class<?> exposed) throws ReflectiveOperationException {
+        return MethodHandles.publicLookup()
+                .findVirtual(owner, name, MethodType.methodType(declared))
+                .asType(MethodType.methodType(exposed, Object.class));
+    }
+
+    static RuntimeException rethrow(Throwable e) {
+        if (e instanceof Error error) {
+            throw error;
+        }
+        return e instanceof RuntimeException runtime ? runtime : new IllegalStateException(e);
     }
 
     record Source(Spot spot, ResourceLocation id, String side, boolean cable) {
@@ -90,19 +117,9 @@ public final class AeTiming {
             }
         }
 
-        private static Class<?> type(String name) throws ClassNotFoundException {
-            return Class.forName(name, false, AeTiming.class.getClassLoader());
-        }
-
-        private static MethodHandle getter(Class<?> owner, String name, Class<?> declared, Class<?> exposed) throws ReflectiveOperationException {
-            return MethodHandles.publicLookup()
-                    .findVirtual(owner, name, MethodType.methodType(declared))
-                    .asType(MethodType.methodType(exposed, Object.class));
-        }
-
         private Source pivot(Object grid) {
             try {
-                return source((Object) gridPivot.invokeExact(grid));
+                return source((Object) gridPivot.invokeExact(grid), false);
             } catch (Throwable e) {
                 throw rethrow(e);
             }
@@ -110,14 +127,14 @@ public final class AeTiming {
 
         private Source tracked(Object tracker) {
             try {
-                return source((Object) trackerNode.invokeExact(tracker));
+                return source((Object) trackerNode.invokeExact(tracker), true);
             } catch (Throwable e) {
                 throw rethrow(e);
             }
         }
 
         // Side parts share one host block and their nodes carry no position, so the owner decides the location.
-        private Source source(Object node) throws Throwable {
+        private Source source(Object node, boolean describeTarget) throws Throwable {
             if (node == null) {
                 return null;
             }
@@ -134,7 +151,8 @@ public final class AeTiming {
             ItemLike item = (ItemLike) partItem.invokeExact(owner);
             // Only the cable in the center of a cable bus has no side.
             boolean cable = side == null;
-            return source(level, host, BuiltInRegistries.ITEM.getKey(item.asItem()), cable ? "" : side.getName(), cable);
+            String facing = cable ? "" : describeTarget && host != null ? TargetBlock.describe(level, host.getBlockPos(), side) : side.getName();
+            return source(level, host, BuiltInRegistries.ITEM.getKey(item.asItem()), facing, cable);
         }
 
         private static Source source(ServerLevel level, BlockEntity host, ResourceLocation id, String side, boolean cable) {
@@ -143,13 +161,6 @@ public final class AeTiming {
             }
             BlockPos pos = host.getBlockPos();
             return new Source(new Spot(level.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ()), id, side, cable);
-        }
-
-        private static RuntimeException rethrow(Throwable e) {
-            if (e instanceof Error error) {
-                throw error;
-            }
-            return e instanceof RuntimeException runtime ? runtime : new IllegalStateException(e);
         }
     }
 }

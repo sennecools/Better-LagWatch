@@ -1,9 +1,11 @@
 package com.betterlagwatch.report;
 
 import com.betterlagwatch.core.Config;
+import com.betterlagwatch.profiler.GridStats;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Spot;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -13,7 +15,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +40,21 @@ class ExportsTest {
 
     private static Report sample() {
         return report("world", List.of(GRID, NODE, BLOCK, PART));
+    }
+
+    private static Report detailed() {
+        Map<String, Double> services = new LinkedHashMap<>();
+        services.put("crafting", 300.0);
+        services.put("storage", 120.456);
+        GridStats stats = new GridStats(42, 7, GridStats.UNKNOWN, services);
+        Row grid = new Row(GRID.spot(), "ae2_grid", "ME Network", "ae2", "", "Alex", 1000.0, 200, stats);
+        Row bus = new Row(new Spot(OVERWORLD, 2, 64, 1), "ae2_node", "Storage Bus", "ae2", "down -> minecraft:chest", "Alex", 200.0, 100);
+        return new Report(0L, "world", 200, 50.0, 19.5, 0L, 12L, List.of(grid, bus, PART),
+                List.of(new Report.Point(48.126, 20.0, 300, 900), new Report.Point(61.5, 16.25, 310, 905)));
+    }
+
+    private static JsonObject json(Report report) {
+        return JsonParser.parseString(Exports.json(report, Breakdown.of(report), "Test server")).getAsJsonObject();
     }
 
     private static Path reports(Path root) {
@@ -110,10 +129,84 @@ class ExportsTest {
         for (String kind : List.of("ae2_grid", "ae2_node", "block", "id_part")) {
             assertTrue(text.contains("## Top " + kind + " (1 of 1)"), kind);
         }
-        assertTrue(text.contains("| Hopper | minecraft | - | minecraft:overworld | -1 70 -17 | - | 500.00 | 1.00 | 200 "
+        assertTrue(text.contains("| Hopper | minecraft | - | minecraft:overworld | -1 70 -17 | - | - | 500.00 | 1.00 | 200 "
                 + "| /lagwatch tp minecraft:overworld -1 70 -17 |"));
         assertTrue(text.contains("- Heap: 512 MiB"));
         assertFalse(text.contains(WEBHOOK));
+    }
+
+    @Test
+    void jsonSeparatesTargetFromSide() {
+        JsonObject kinds = json(detailed()).getAsJsonObject("rows_by_kind");
+
+        JsonObject bus = kinds.getAsJsonArray("ae2_node").get(0).getAsJsonObject();
+        assertEquals("down", bus.get("side").getAsString());
+        assertEquals("minecraft:chest", bus.get("target").getAsString());
+        JsonObject part = kinds.getAsJsonArray("id_part").get(0).getAsJsonObject();
+        assertEquals("north", part.get("side").getAsString());
+        assertFalse(part.has("target"));
+        assertFalse(part.has("grid"));
+    }
+
+    @Test
+    void jsonHasGridTimelineAndDiagnostics() {
+        Report report = detailed();
+        JsonObject json = json(report);
+
+        assertEquals(JsonParser.parseString("""
+                {"nodes":42,"storageBuses":7,"activeCpus":-1,"services":{"crafting":300.0,"storage":120.46}}"""),
+                json.getAsJsonObject("rows_by_kind").getAsJsonArray("ae2_grid").get(0).getAsJsonObject().get("grid"));
+        assertEquals(JsonParser.parseString("""
+                [{"mspt":48.13,"tps":20.0,"entities":300,"chunks":900},{"mspt":61.5,"tps":16.25,"entities":310,"chunks":905}]"""),
+                json.get("timeline"));
+        assertEquals(Diagnostics.hints(report.rows()),
+                json.getAsJsonArray("diagnostics").asList().stream().map(JsonElement::getAsString).toList());
+    }
+
+    @Test
+    void jsonKeepsWebSummaryFieldsBeforeDetails() {
+        List<String> keys = List.copyOf(json(detailed()).keySet());
+
+        for (String summary : List.of("time", "scope", "mspt", "tps")) {
+            for (String detail : List.of("diagnostics", "timeline", "mods", "chunks", "rows_by_kind")) {
+                assertTrue(keys.contains(summary) && keys.indexOf(summary) < keys.indexOf(detail), summary + " before " + detail);
+            }
+        }
+    }
+
+    @Test
+    void markdownShowsDiagnosticsTimelineGridAndTargets() {
+        Report report = detailed();
+        String markdown = Exports.markdown(report, Breakdown.of(report), "Test server");
+
+        assertTrue(markdown.contains("## Diagnostics\n\n- "));
+        for (String hint : Diagnostics.hints(report.rows())) {
+            assertTrue(markdown.contains(hint), hint);
+        }
+        assertTrue(markdown.contains("| 2-2 | 61.50 | 61.50 | 16.25 | 310 | 905 |"));
+        assertTrue(markdown.contains("| ME Network | Alex | minecraft:overworld | 1 64 1 | 1000.00 | 42 | 7 | unknown "
+                + "| crafting: 300.00, storage: 120.46 |"));
+        assertTrue(markdown.contains("| 2 64 1 | down | minecraft:chest | 200.00 |"));
+    }
+
+    @Test
+    void markdownGroupsLongTimelinesWhileJsonKeepsEveryTick() {
+        List<Report.Point> points = IntStream.rangeClosed(1, 41).mapToObj(i -> new Report.Point(i, 20.0 - i * 0.1, i, 100 - i)).toList();
+        Report report = new Report(0L, "world", 41, 21.0, 18.0, 0L, 0L, List.of(), points);
+        String markdown = Exports.markdown(report, Breakdown.of(report), "Test server");
+
+        assertTrue(markdown.contains("| 1-3 | 2.00 | 3.00 | 19.70 | 3 | 99 |"));
+        assertTrue(markdown.contains("| 40-41 | 40.50 | 41.00 | 15.90 | 41 | 60 |"));
+        assertEquals(41, json(report).getAsJsonArray("timeline").size());
+    }
+
+    @Test
+    void markdownWithoutDetailsHasNoEmptySections() {
+        Report report = report("world", List.of());
+        String markdown = Exports.markdown(report, Breakdown.of(report), "Test server");
+
+        assertFalse(markdown.contains("## Timeline"));
+        assertFalse(markdown.contains("## Grid stats"));
     }
 
     @Test

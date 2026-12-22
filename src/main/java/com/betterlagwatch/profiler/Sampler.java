@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -16,6 +17,10 @@ import org.slf4j.LoggerFactory;
 public final class Sampler {
     static final int MAX_SOURCES = 1 << 17;
     static final int MAX_DENIED = 1 << 17;
+    static final int MAX_GRIDS = 1 << 14;
+    static final int MAX_SERVICES = 64;
+
+    private static final String GRID_KIND = "ae2_grid";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Sampler.class);
 
@@ -25,16 +30,57 @@ public final class Sampler {
     }
 
     public static boolean active() {
-        Session current = session;
-        return current != null && current.thread == Thread.currentThread();
+        return current() != null;
     }
 
     public static void record(Spot spot, String kind, String name, String mod, String side, long nanos) {
-        Session current = session;
-        if (current == null || current.thread != Thread.currentThread() || spot == null || nanos < 0) {
+        Session current = current();
+        if (current == null || spot == null || nanos < 0) {
             return;
         }
         current.record(new Source(spot, kind, name, mod, side), nanos);
+    }
+
+    /** Same as the overload with a side, for a pivot recorded with side "". */
+    public static void service(Spot spot, String serviceName, long nanos) {
+        service(spot, "", serviceName, nanos);
+    }
+
+    /** Adds time already contained in the ae2_grid row recorded with this spot and side; it never adds to a total. */
+    public static void service(Spot spot, String side, String serviceName, long nanos) {
+        Session current = current();
+        if (current == null || spot == null || serviceName == null || nanos < 0) {
+            return;
+        }
+        current.service(new Pivot(spot, side), serviceName, nanos);
+    }
+
+    /** Same as the overload with a side, for a pivot recorded with side "". */
+    public static boolean needsGridStats(Spot spot) {
+        return needsGridStats(spot, "");
+    }
+
+    /** True until {@code gridStats} was called for this spot and side, so the grid is only counted once per session. */
+    public static boolean needsGridStats(Spot spot, String side) {
+        Session current = current();
+        if (current == null || spot == null) {
+            return false;
+        }
+        Grid grid = current.grid(new Pivot(spot, side));
+        return grid != null && !grid.counted;
+    }
+
+    /** Same as the overload with a side, for a pivot recorded with side "". */
+    public static void gridStats(Spot spot, int nodes, int storageBuses, int activeCpus) {
+        gridStats(spot, "", nodes, storageBuses, activeCpus);
+    }
+
+    public static void gridStats(Spot spot, String side, int nodes, int storageBuses, int activeCpus) {
+        Session current = current();
+        Grid grid = current == null || spot == null ? null : current.grid(new Pivot(spot, side));
+        if (grid != null) {
+            grid.count(nodes, storageBuses, activeCpus);
+        }
     }
 
     public static synchronized void start(Predicate<Spot> allowed) {
@@ -53,6 +99,11 @@ public final class Sampler {
         session = null;
     }
 
+    private static Session current() {
+        Session current = session;
+        return current != null && current.thread == Thread.currentThread() ? current : null;
+    }
+
     private static synchronized Session end() {
         Session current = session;
         if (current == null) {
@@ -68,9 +119,42 @@ public final class Sampler {
     private record Source(Spot spot, String kind, String name, String mod, String side) {
     }
 
+    private record Pivot(Spot spot, String side) {
+    }
+
     private static final class Total {
         private long nanos;
         private long calls;
+    }
+
+    private static final class Grid {
+        private final Map<String, Long> services = new HashMap<>();
+        private boolean counted;
+        private int nodes = GridStats.UNKNOWN;
+        private int storageBuses = GridStats.UNKNOWN;
+        private int activeCpus = GridStats.UNKNOWN;
+
+        private void count(int nodes, int storageBuses, int activeCpus) {
+            counted = true;
+            this.nodes = nodes;
+            this.storageBuses = storageBuses;
+            this.activeCpus = activeCpus;
+        }
+
+        private GridStats stats(int ticks) {
+            if (!counted && services.isEmpty()) {
+                return null;
+            }
+            Map<String, Double> micros = new LinkedHashMap<>();
+            services.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .forEach(service -> micros.put(service.getKey(), microsPerTick(service.getValue(), ticks)));
+            return new GridStats(nodes, storageBuses, activeCpus, micros);
+        }
+    }
+
+    private static double microsPerTick(long nanos, int ticks) {
+        return nanos / 1_000.0 / ticks;
     }
 
     private static final class Session {
@@ -78,7 +162,9 @@ public final class Sampler {
         private final Predicate<Spot> allowed;
         private final Map<Source, Total> totals = new HashMap<>();
         private final Set<Spot> denied = new HashSet<>();
+        private final Map<Pivot, Grid> grids = new HashMap<>();
         private long skipped;
+        private long skippedGridSamples;
         private boolean scopeFailed;
 
         private Session(Thread thread, Predicate<Spot> allowed) {
@@ -106,15 +192,51 @@ public final class Sampler {
                 skipped++;
                 return null;
             }
-            if (!inScope(source.spot())) {
-                if (denied.size() < MAX_DENIED) {
-                    denied.add(source.spot());
-                }
+            if (!admits(source.spot())) {
                 return null;
             }
             Total total = new Total();
             totals.put(source, total);
             return total;
+        }
+
+        private void service(Pivot pivot, String name, long nanos) {
+            Grid grid = grid(pivot);
+            if (grid == null) {
+                return;
+            }
+            if (grid.services.size() >= MAX_SERVICES && !grid.services.containsKey(name)) {
+                skippedGridSamples++;
+                return;
+            }
+            grid.services.merge(name, nanos, Long::sum);
+        }
+
+        private Grid grid(Pivot pivot) {
+            Grid grid = grids.get(pivot);
+            if (grid != null || denied.contains(pivot.spot())) {
+                return grid;
+            }
+            if (grids.size() >= MAX_GRIDS) {
+                skippedGridSamples++;
+                return null;
+            }
+            if (!admits(pivot.spot())) {
+                return null;
+            }
+            grid = new Grid();
+            grids.put(pivot, grid);
+            return grid;
+        }
+
+        private boolean admits(Spot spot) {
+            if (inScope(spot)) {
+                return true;
+            }
+            if (denied.size() < MAX_DENIED) {
+                denied.add(spot);
+            }
+            return false;
         }
 
         private boolean inScope(Spot spot) {
@@ -137,16 +259,26 @@ public final class Sampler {
             if (skipped > 0) {
                 LOGGER.warn("Source limit of {} reached, ignored {} samples from further sources", MAX_SOURCES, skipped);
             }
+            if (skippedGridSamples > 0) {
+                LOGGER.warn("Limit of {} grids with {} services each reached, ignored {} grid samples", MAX_GRIDS, MAX_SERVICES, skippedGridSamples);
+            }
             List<Row> rows = new ArrayList<>();
             totals.forEach((source, total) -> {
                 Spot spot = source.spot();
                 if (inScope(spot)) {
-                    double micros = total.nanos / 1_000.0 / ticks;
+                    double micros = microsPerTick(total.nanos, ticks);
                     rows.add(new Row(spot, source.kind(), source.name(), source.mod(), source.side(), owner.apply(spot), micros, total.calls));
                 }
             });
             rows.sort(Comparator.comparingDouble(Row::micros).reversed());
+            rows.replaceAll(row -> withGrid(row, ticks));
             return List.copyOf(rows);
+        }
+
+        // Removed because a pivot whose block changed mid-session has several rows, and its services may only show once.
+        private Row withGrid(Row row, int ticks) {
+            Grid grid = row.kind().equals(GRID_KIND) ? grids.remove(new Pivot(row.spot(), row.side())) : null;
+            return grid == null ? row : row.withGrid(grid.stats(ticks));
         }
     }
 }

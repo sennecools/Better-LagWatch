@@ -1,8 +1,10 @@
 package com.betterlagwatch.commands;
 
+import com.betterlagwatch.profiler.GridStats;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Spot;
+import com.betterlagwatch.report.Diagnostics;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.tree.CommandNode;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -47,6 +50,10 @@ class LagCommandsTest {
 
     private static Row row(Spot spot, String kind, String name, double micros) {
         return new Row(spot, kind, name, "mod", "server", "owner", micros, 1);
+    }
+
+    private static Row grid(Spot spot, double micros, GridStats stats) {
+        return new Row(spot, "ae2_grid", "Grid", "ae2", "", "owner", micros, 1, stats);
     }
 
     private static Report report(Row... rows) {
@@ -151,6 +158,47 @@ class LagCommandsTest {
     }
 
     @Test
+    void ae2ViewShowsGridStatsWithServicesHeaviestFirst() {
+        GridStats stats = new GridStats(1200, 14, 3, Map.of("CraftingService", 2.5, "TickManagerService", 80.0,
+                "PathingService", -1.0));
+
+        List<Component> lines = LagCommands.render(report(grid(MINE, 90, stats), row(MINE, "ae2_node", "Drive", 50)),
+                "ae2", true, OWNED);
+
+        assertEquals(5, lines.size());
+        assertEquals("  Nodes: 1200, storage buses: 14, active CPUs: 3", lines.get(2).getString());
+        assertEquals("  Services: TickManagerService 80.0 µs/t, CraftingService 2.5 µs/t, PathingService unknown",
+                lines.get(3).getString());
+        assertTrue(lines.get(4).getString().contains("Drive"));
+    }
+
+    @Test
+    void ae2ViewMarksUnknownCountsAndSkipsMissingStats() {
+        String unknown = text(LagCommands.render(report(grid(MINE, 90, new GridStats(-1, -1, -1, Map.of()))),
+                "ae2", true, OWNED));
+
+        assertTrue(unknown.contains("Nodes: unknown, storage buses: unknown, active CPUs: unknown"), unknown);
+        assertFalse(unknown.contains("Services"), unknown);
+        assertEquals(2, LagCommands.render(report(row(MINE, "ae2_grid", "Grid", 90)), "ae2", true, OWNED).size());
+    }
+
+    @Test
+    void topEndsWithTheHintsForVisibleRowsOnly() {
+        Row secretGrid = grid(MINE, 9_000, new GridStats(9_000, 900, 90, Map.of("TickManagerService", 8_000.0)));
+        Row secretBlock = row(THEIRS, "block", "Secret", 8_000);
+        Row own = row(MINE, "block", "Hopper", 7_000);
+
+        assertHints(List.of(secretGrid, secretBlock, own), LagCommands.render(
+                report(secretGrid, secretBlock, own), "top", true, OWNED));
+        assertHints(List.of(own), LagCommands.render(report(secretGrid, secretBlock, own), "top", false, OWNED));
+    }
+
+    private static void assertHints(List<Row> visible, List<Component> lines) {
+        assertEquals(Diagnostics.hints(visible).stream().map(hint -> "Hint: " + hint).toList(),
+                lines.stream().skip(1 + visible.size()).map(Component::getString).toList());
+    }
+
+    @Test
     void chunkTotalsLeaveOutForeignRowsInTheSameChunk() {
         Report report = report(row(THEIRS, "block", "Secret", 90), row(MINE, "block", "Hopper", 50));
 
@@ -181,7 +229,8 @@ class LagCommandsTest {
         Row[] rows = IntStream.range(0, 40).mapToObj(i -> row(new Spot(DIM, i * 16, 64, 0), "block", "Hopper", 40 - i))
                 .toArray(Row[]::new);
 
-        assertEquals(LagCommands.MAX_LISTED + 1, LagCommands.render(report(rows), "top", true, OWNED).size());
+        assertEquals(LagCommands.MAX_LISTED,
+                commands(LagCommands.render(report(rows), "top", false, spot -> true)).size());
         assertEquals(LagCommands.MAX_LISTED + 1, LagCommands.render(report(rows), "chunks", true, OWNED).size());
     }
 

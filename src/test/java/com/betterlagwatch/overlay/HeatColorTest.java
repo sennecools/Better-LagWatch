@@ -2,6 +2,7 @@ package com.betterlagwatch.overlay;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -19,6 +20,25 @@ class HeatColorTest {
         assertEquals(expected, HeatColor.of(micros));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "0, 0.0 µs/t", "12.34, 12.3 µs/t", "999.94, 999.9 µs/t",
+        "999.96, 1.00 ms/t", "1000, 1.00 ms/t", "12345, 12.35 ms/t"
+    })
+    void timePicksReadableUnit(double micros, String expected) {
+        assertEquals(expected, HeatColor.time(micros));
+    }
+
+    @Test
+    void entriesOnOneBlockMerge() {
+        HeatmapPayload.Entry drive = new HeatmapPayload.Entry("a", 1, 2, 3, 600, "Drive");
+        HeatmapPayload.Entry otherDim = new HeatmapPayload.Entry("b", 1, 2, 3, 550, "Hopper");
+        HeatmapPayload.Entry reader = new HeatmapPayload.Entry("a", 1, 2, 3, 500, "Reader");
+
+        assertEquals(List.of(new HeatmapPayload.Entry("a", 1, 2, 3, 1_100, "Drive"), otherDim),
+                ClientHeatmap.merged(List.of(drive, otherDim, reader)));
+    }
+
     @Test
     void packsAlphaAboveRgb() {
         assertEquals(0xFF2A2A, HeatColor.RED.rgb());
@@ -30,7 +50,7 @@ class HeatColorTest {
     @Test
     void redPulsesOncePerPeriod() {
         assertEquals(1.0, HeatColor.RED.pulse(0), 1e-9);
-        assertEquals(0.4, HeatColor.RED.pulse(HeatColor.PULSE_MILLIS / 2), 1e-9);
+        assertEquals(0.7, HeatColor.RED.pulse(HeatColor.PULSE_MILLIS / 2), 1e-9);
         assertEquals(1.0, HeatColor.RED.pulse(HeatColor.PULSE_MILLIS), 1e-9);
     }
 

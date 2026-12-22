@@ -9,11 +9,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HeatmapPayloadTest {
     private static final HeatmapPayload.Entry FURNACE =
@@ -42,6 +44,27 @@ class HeatmapPayloadTest {
     void roundTripsTheMaximumNumberOfEntries() {
         HeatmapPayload payload = new HeatmapPayload(numbered(HeatmapPayload.MAX_ENTRIES));
 
+        assertEquals(payload, roundTrip(payload));
+    }
+
+    @Test
+    void theLargestHeatmapFitsInOneCustomPayload() {
+        HeatmapPayload.Entry largest = new HeatmapPayload.Entry("d".repeat(HeatmapPayload.MAX_DIM_LENGTH),
+                -1, -1, -1, 1, "⚙".repeat(HeatmapPayload.MAX_LABEL_LENGTH));
+        ByteBuf buffer = Unpooled.buffer();
+
+        HeatmapPayload.STREAM_CODEC.encode(buffer,
+                new HeatmapPayload(Collections.nCopies(HeatmapPayload.MAX_ENTRIES, largest)));
+
+        assertTrue(buffer.readableBytes() <= 1_048_576, () -> buffer.readableBytes() + " bytes");
+    }
+
+    @Test
+    void shortensLongLabelsSoTheyCanBeSent() {
+        HeatmapPayload payload = new HeatmapPayload(List.of(
+                new HeatmapPayload.Entry("minecraft:overworld", 1, 64, 3, 1, "x".repeat(40_000))));
+
+        assertEquals(HeatmapPayload.MAX_LABEL_LENGTH, payload.entries().getFirst().label().length());
         assertEquals(payload, roundTrip(payload));
     }
 
