@@ -78,7 +78,7 @@ button { cursor: pointer; }
 .btn.square { width: 40px; padding: 0; }
 .btn:active { background: var(--line); }
 .btn:disabled, a.btn:not([href]) { opacity: 0.45; cursor: default; }
-select, input[type="search"] {
+select, input[type="search"], input[type="number"] {
   width: 100%; height: 40px; padding: 0 10px;
   background: var(--page); border: 1px solid var(--control-line); border-radius: 8px;
   text-overflow: ellipsis;
@@ -86,13 +86,15 @@ select, input[type="search"] {
 select:disabled { opacity: 0.55; }
 input::placeholder { color: var(--muted); opacity: 1; }
 
-main { padding-block: 28px 64px; }
+main { padding-block: 20px 64px; }
 #report { transition: opacity 150ms ease-out; }
 #report[aria-busy="true"] { opacity: 0.45; }
-.heading h1 { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.heading p { margin-top: 4px; color: var(--muted); }
+.heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.heading h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.heading p { color: var(--muted); }
 
-.stats { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 4fr) minmax(0, 5fr); grid-auto-flow: dense; gap: 16px; margin-top: 20px; }
+.stats { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 4fr) minmax(0, 5fr); gap: 12px; margin-top: 14px; }
+.stats .card { padding: 12px 16px; }
 .card {
   background: var(--surface); border: 1px solid transparent; border-radius: 12px;
   box-shadow: var(--ring); padding: 18px 20px;
@@ -105,16 +107,19 @@ main { padding-block: 28px 64px; }
 .warn { --state: var(--warn); }
 .bad { --state: var(--bad); }
 .status .icon { color: var(--state); }
-.stat-value { margin-top: 6px; font-size: 36px; font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; }
+.stat-value { margin-top: 2px; font-size: 28px; font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; }
 .stat-value small { margin-left: 5px; font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
-.meter { height: 6px; margin-top: 12px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.meter { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 3px; background: var(--state); }
-.stat-note { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.stat-note { margin-top: 6px; font-size: 13px; color: var(--muted); }
 .figures { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0 0; }
 .figures dt { font-size: 13px; color: var(--muted); }
 .figures dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.figures.large { margin-top: 6px; gap: 8px 24px; }
-.figures.large dd { font-size: 26px; line-height: 1.25; letter-spacing: -0.01em; }
+.figures.large { margin-top: 2px; gap: 4px 20px; }
+.figures.large dd { font-size: 22px; line-height: 1.25; letter-spacing: -0.01em; }
+.figures.spread { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px; margin-top: 8px; }
+.figures.spread dt { font-size: 12px; line-height: 1.3; }
+.figures.spread dd { font-size: 14px; line-height: 1.3; }
 
 .block { margin-top: 40px; }
 .block-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
@@ -134,6 +139,25 @@ main { padding-block: 28px 64px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .more { display: flex; justify-content: center; padding: 12px 0 4px; }
 
+.results { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 40px; margin-block: 12px 4px; scroll-margin-top: 12px; }
+.results .count { margin: 0; }
+.results .pager { margin-left: auto; }
+.pager { display: flex; align-items: center; gap: 8px; }
+.pager .btn { padding-inline: 12px; }
+.pager .back { transform: scaleX(-1); }
+.pager label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.pager input { width: 68px; color: var(--text); text-align: center; font-variant-numeric: tabular-nums; appearance: textfield; }
+.pager input::-webkit-inner-spin-button { display: none; }
+.pager.bottom { justify-content: center; margin-top: 16px; }
+.active-filters, .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 360px; min-height: 32px; padding: 0 10px 0 12px;
+  border: 1px solid var(--accent); border-radius: 16px; background: var(--raised); font-size: 13px; font-weight: 500;
+}
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .icon { width: 12px; height: 12px; color: var(--muted); }
+.active-filters .btn { min-height: 32px; padding-inline: 12px; font-size: 13px; }
+
 .tabs {
   display: flex; gap: 4px; margin-top: 12px; padding: 4px; overflow-x: auto; overscroll-behavior-x: contain;
   border: 1px solid transparent; border-radius: 13px; background: var(--surface); box-shadow: var(--ring);
@@ -146,8 +170,8 @@ main { padding-block: 28px 64px; }
 .tab:focus-visible { outline-offset: -2px; }
 .tab span { font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .tab span:empty { display: none; }
-.views { margin-top: 24px; }
-.view > .block:first-child { margin-top: 28px; }
+.views { margin-top: 12px; }
+.view > .block:first-child { margin-top: 14px; }
 
 .block-head .btn { align-self: center; }
 .timeline { margin-top: 12px; padding: 8px 20px; }
@@ -166,7 +190,7 @@ main { padding-block: 28px 64px; }
 }
 .scale { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.findings { margin-top: 12px; padding-block: 4px; }
+.findings { margin-top: 8px; padding-block: 4px; }
 .finding { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 104px; align-items: start; gap: 4px 16px; padding-block: 12px; overflow-wrap: anywhere; }
 .finding + .finding { border-top: 1px solid var(--line); }
 .finding h3 { margin: 0; font-size: 14px; font-weight: 600; }
@@ -174,13 +198,24 @@ main { padding-block: 28px 64px; }
 .finding .rank { color: var(--muted); font-variant-numeric: tabular-nums; }
 .finding .fix { margin-top: 4px; }
 #warnings .icon { margin-top: 3px; color: var(--warn); }
-#top-findings .why, #warnings .why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#top-findings .lead .why { -webkit-line-clamp: 3; }
+#top-findings .lead .fix { margin: 0; -webkit-line-clamp: 4; }
+#top-findings .finding:first-child .open { font-size: 16px; }
+#top-findings .finding:first-child .impact { font-size: 18px; line-height: 1.35; }
+.lead { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 6px 12px; margin: 0; }
+.lead dt { font-size: 13px; line-height: 21px; font-weight: 600; color: var(--accent); }
+.lead dd { margin: 0; max-width: 90ch; }
+#top-findings .why, #warnings .why, #top-findings .fix { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#top-findings .fix { -webkit-line-clamp: 3; }
+.rescan { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 13px; }
+.rescan .icon { flex: none; margin-top: 2px; color: var(--warn); }
 .finding .impact { font-weight: 600; }
-.finding .copy { position: relative; justify-self: end; margin-block: -4px; }
+.finding .copy { justify-self: end; margin-block: -4px; }
 .finding .open { padding: 0; border: 0; background: none; font-weight: inherit; text-align: left; overflow-wrap: anywhere; }
 .finding .open::after { content: ""; position: absolute; inset: 0 -12px; border-radius: 8px; }
 .finding .open:focus-visible { outline: none; }
 .finding .open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.finding > .copy, tbody .copy { z-index: 1; }
 .finding .hint { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 13px; font-weight: 500; color: var(--accent); }
 .finding .hint .icon { width: 12px; height: 12px; }
 .empty { margin-top: 12px; color: var(--muted); }
@@ -189,14 +224,16 @@ main { padding-block: 28px 64px; }
 .grid-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .grid-head h3 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .grid h4 { margin: 16px 0 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
-.service { display: grid; grid-template-columns: minmax(0, 3fr) minmax(40px, 2fr) 92px; align-items: center; gap: 12px; padding-block: 4px; }
+.service { display: grid; grid-template-columns: minmax(0, 1fr) 20% 84px; align-items: center; gap: 12px; padding-block: 4px; }
 .service span:first-child { overflow-wrap: anywhere; }
 .part-search { max-width: 420px; margin-top: 12px; }
+.grid-tools { display: flex; gap: 12px; }
+.grid-tools .part-search { flex: 1 1 0; }
+.grid-head .copy { flex: none; min-width: 98px; margin: -8px -8px 0 0; }
 .part-search label { display: block; margin-bottom: 4px; font-size: 13px; color: var(--muted); }
 .tab[aria-selected="true"] { background: var(--hover); color: var(--text); }
-.filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(0, 1fr)) auto; gap: 12px; margin-top: 16px; align-items: end; }
+.filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; align-items: end; }
 .filters label { display: block; margin-bottom: 4px; font-size: 13px; color: var(--muted); }
-.filters .btn { padding-inline: 14px; }
 .count { margin: 16px 0 8px; font-size: 13px; color: var(--muted); }
 
 html:has(.detail[open]) { overflow: hidden; }
@@ -204,7 +241,8 @@ html:has(.detail[open]) { overflow: hidden; }
   width: min(880px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 48px); padding: 0; overflow: hidden;
   border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text);
 }
-.detail[open] { display: flex; flex-direction: column; }
+.detail[open] { display: flex; flex-direction: column; transition: opacity 120ms ease-out; }
+@starting-style { .detail[open] { opacity: 0; } }
 .detail::backdrop { background: oklch(0 0 0 / 0.6); }
 .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .detail-head h2 { overflow-wrap: anywhere; }
@@ -226,27 +264,34 @@ html:has(.detail[open]) { overflow: hidden; }
 
 table { width: 100%; border-collapse: collapse; }
 thead th {
-  position: sticky; top: 0; z-index: 1; padding: 0 12px; background: var(--page);
+  position: sticky; top: 0; z-index: 2; padding: 0; background: var(--page);
   box-shadow: inset 0 -1px var(--line); text-align: left; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap;
 }
-thead th.num { text-align: right; }
+thead th.num button { justify-content: flex-end; }
 thead button {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0;
+  display: inline-flex; align-items: center; gap: 4px; width: 100%; min-height: 40px; padding: 0 12px;
   border: 0; background: none; color: inherit; font-weight: 500;
 }
-thead .icon { width: 12px; height: 12px; visibility: hidden; }
+thead .icon { width: 12px; height: 12px; opacity: 0; }
+thead button:focus-visible { outline-offset: -2px; }
 th[aria-sort] { color: var(--text); }
-th[aria-sort] .icon { visibility: visible; }
+th[aria-sort] .icon { opacity: 1; }
 th[aria-sort="ascending"] .icon { transform: scaleY(-1); }
 tbody td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
 tbody td.num { overflow-wrap: normal; }
+tbody td.wide { overflow-wrap: break-word; }
+tbody tr { position: relative; }
 .main-cell { font-weight: 500; }
+.main-cell .open { padding: 0; border: 0; background: none; font-weight: inherit; text-align: left; overflow-wrap: anywhere; }
+.main-cell .open::after { content: ""; position: absolute; inset: 0; }
+.main-cell .open:focus-visible { outline: none; }
+.main-cell .open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sub { font-size: 13px; font-weight: 400; color: var(--muted); }
 .meta { display: none; }
 .coords { font-family: var(--mono); font-size: 13px; }
-th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
+th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
 .copy {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; min-height: 40px; padding: 0 12px 0 10px;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; min-height: 40px; padding: 0 12px 0 10px;
   border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font-weight: 500;
 }
 .mod .copy { padding: 0; }
@@ -259,6 +304,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
 .message p { margin: 8px 0 20px; color: var(--muted); overflow-wrap: anywhere; }
 .nothing { padding: 48px 16px; text-align: center; border-bottom: 1px solid var(--line); }
 .nothing p { margin-bottom: 16px; color: var(--muted); }
+.nothing .btn { margin: 4px; }
 .skeleton { border-radius: 12px; background: var(--surface); animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.55; } }
 
@@ -274,12 +320,15 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   .btn:not(:disabled):hover, a.btn[href]:hover { background: var(--hover); box-shadow: var(--ring-hover); }
   a.btn:not([href]):hover { background: var(--raised); box-shadow: var(--ring); }
   .tab:hover, thead button:hover { color: var(--text); }
+  th:not([aria-sort]) button:hover .icon { opacity: 0.6; }
+  .chip:hover { background: var(--hover); }
+  .chip:hover .icon { color: var(--text); }
   .mod-pick:hover, tbody tr:hover { background: var(--surface); }
   .mods .mod-pick:hover { background: var(--raised); }
-  .finding:hover .open { text-decoration: underline; text-underline-offset: 3px; }
+  .finding:hover .open, tbody tr:hover .open { text-decoration: underline; text-underline-offset: 3px; }
   .copy:not(.done):hover { background: var(--hover); color: var(--text); }
 }
-@media (max-width: 1100px) {
+@media (max-width: 900px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
@@ -301,12 +350,13 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   .timeline { padding-inline: 14px; }
   .lane { grid-template-columns: minmax(0, 1fr) 40px; gap: 8px; }
   .lane-info { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
-  .stat-value { font-size: 28px; }
   .stat-top { flex-wrap: wrap; }
   .mod-pick { grid-template-columns: minmax(0, 1fr) auto 52px 12px; gap: 4px 10px; padding-block: 8px; }
   .mod-pick .bar { grid-column: 1 / -1; grid-row: 2; height: 6px; }
-  thead th, tbody td { padding-inline: 6px; }
-  thead th:first-child, tbody td:first-child { padding-left: 0; }
+  thead button, tbody td { padding-inline: 6px; }
+  th:first-child button, tbody td:first-child { padding-left: 0; }
+  .grid-tools { flex-direction: column; gap: 0; }
+  .lead { grid-template-columns: minmax(0, 1fr); gap: 0; }
   th.tp, td.tp { width: 44px; }
   td.tp .copy { padding: 0; }
   td.tp .copy span { display: none; }
@@ -314,7 +364,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   .finding .copy { grid-column: 2 / -1; justify-self: start; margin: 0 0 0 -10px; }
   .detail { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
   .detail-head, .detail-body { padding-inline: 16px; }
-  .service { grid-template-columns: minmax(0, 3fr) minmax(24px, 1fr) 92px; }
+  .service { grid-template-columns: minmax(0, 1fr) 36px 84px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
@@ -360,8 +410,8 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
 
   <div id="loading" role="status">
     <span class="sr">Loading report</span>
-    <div class="skeleton" style="height:56px;max-width:360px"></div>
-    <div class="stats"><div class="skeleton" style="height:148px"></div><div class="skeleton" style="height:148px"></div><div class="skeleton" style="height:148px"></div><div class="skeleton" style="height:148px"></div></div>
+    <div class="skeleton" style="height:30px;max-width:360px"></div>
+    <div class="stats"><div class="skeleton" style="height:168px"></div><div class="skeleton" style="height:168px"></div><div class="skeleton" style="height:168px"></div><div class="skeleton" style="height:168px"></div></div>
     <div class="skeleton" style="height:320px;margin-top:40px"></div>
   </div>
 
@@ -380,6 +430,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     <section class="block" aria-labelledby="top-findings-title">
       <div class="block-head"><h2 id="top-findings-title">Main Lag Sources &amp; How to Fix</h2><button class="btn" id="all-findings" type="button"></button></div>
       <p class="note" data-legacy-findings>This report was saved before findings were ranked, so it may miss large lag sources. Compare with the time per mod below, or run a new scan.</p>
+      <p class="rescan" data-rescan="overview"></p>
       <ul class="card findings" id="top-findings"></ul>
       <ul class="card findings" id="warnings" aria-label="Server warnings without a measured cost"></ul>
       <p class="empty" data-no-findings></p>
@@ -406,12 +457,15 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
           <div><label for="mod">Mod</label><select id="mod"></select></div>
           <div><label for="owner">FTB owner</label><select id="owner"></select></div>
           <div><label for="dim">Dimension</label><select id="dim"></select></div>
-          <button class="btn" id="clear" type="button">Clear filters</button>
         </div>
-        <p class="count" id="count" role="status"></p>
+        <div class="results" id="source-results">
+          <p class="count" id="count" role="status"></p>
+          <div class="active-filters" id="active-filters" role="group" aria-label="Active filters" hidden><div class="chips" id="chips"></div><button class="btn" id="clear" type="button">Clear filters</button></div>
+          <div class="pager" data-pager="sources" role="navigation"></div>
+        </div>
         <table id="table"><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table>
-        <div class="nothing" id="nothing" hidden><p id="nothing-text"></p><button class="btn" id="nothing-clear" type="button">Clear filters</button></div>
-        <div class="more" id="rows-more" hidden><button class="btn" type="button"></button></div>
+        <div class="nothing" id="nothing" hidden><p id="nothing-text"></p><span id="nothing-tabs"></span><button class="btn" id="nothing-clear" type="button">Clear filters</button></div>
+        <div class="pager bottom" data-pager="sources" role="navigation"></div>
         <p class="note" id="note"></p>
       </div>
     </section>
@@ -421,26 +475,31 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       <section class="block" aria-labelledby="diagnostics-title">
         <h2 id="diagnostics-title">Diagnostics &amp; Tips</h2>
         <p class="note" data-legacy-findings>This report was saved before findings were ranked, so it may miss large lag sources. Run a new scan to get the full list.</p>
-        <p class="count" id="findings-count" role="status"></p>
+        <p class="rescan" data-rescan="diagnostics"></p>
+        <div class="results" id="findings-results"><p class="count" id="findings-count" role="status"></p><div class="pager" data-pager="findings" role="navigation"></div></div>
         <ul class="card findings" id="findings"></ul>
         <p class="empty" data-no-findings></p>
-        <div class="more" id="findings-more" hidden><button class="btn" type="button"></button></div>
+        <div class="pager bottom" data-pager="findings" role="navigation"></div>
       </section>
     </div>
 
     <div class="view" id="panel-deep" role="tabpanel" aria-labelledby="view-deep">
       <section class="block" aria-labelledby="grids-title">
         <div class="block-head"><h2 id="grids-title">ME Networks</h2><p id="grids-total"></p></div>
+        <div class="grid-tools" id="grid-tools">
+          <div class="part-search"><label for="grid-search">Search networks</label><input id="grid-search" type="search" placeholder="Owner, dimension, coordinates, pivot" autocomplete="off" spellcheck="false"></div>
+          <div class="part-search"><label for="grid-sort">Sort by</label><select id="grid-sort"></select></div>
+        </div>
+        <div class="results" id="grid-results"><p class="count" id="grids-count" role="status"></p><div class="pager" data-pager="grids" role="navigation"></div></div>
         <div class="grids" id="grids"></div>
-        <p class="empty" id="grids-empty">This scan measured no ME Networks.</p>
-        <div class="more" id="grids-more" hidden><button class="btn" type="button"></button></div>
+        <div class="pager bottom" data-pager="grids" role="navigation"></div>
       </section>
       <section class="block" aria-labelledby="parts-title">
         <h2 id="parts-title">AE2 parts</h2>
         <div class="part-search"><label for="part-search">Search parts</label><input id="part-search" type="search" placeholder="Name, facing target, side, coordinates" autocomplete="off" spellcheck="false"></div>
-        <p class="count" id="parts-count" role="status"></p>
+        <div class="results" id="parts-results"><p class="count" id="parts-count" role="status"></p><div class="pager" data-pager="parts" role="navigation"></div></div>
         <table id="parts-table"><thead><tr id="parts-head"></tr></thead><tbody id="parts-body"></tbody></table>
-        <div class="more" id="parts-more" hidden><button class="btn" type="button"></button></div>
+        <div class="pager bottom" data-pager="parts" role="navigation"></div>
         <p class="note">Facing target is what the side of the part points at. ME Network time includes the time of its parts, so they should not be added together.</p>
       </section>
     </div>
@@ -455,9 +514,9 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     <div id="detail-advice"></div>
     <div class="detail-actions" id="detail-actions"></div>
     <div class="part-search" id="detail-search"><label for="detail-query">Search these sources</label><input id="detail-query" type="search" placeholder="Name, owner, side, coordinates" autocomplete="off" spellcheck="false"></div>
-    <p class="count" id="detail-count" role="status"></p>
+    <div class="results" id="detail-results"><p class="count" id="detail-count" role="status"></p><div class="pager" data-pager="detail" role="navigation"></div></div>
     <ul id="detail-rows"></ul>
-    <div class="more" id="detail-more" hidden><button class="btn" type="button"></button></div>
+    <div class="pager bottom" data-pager="detail" role="navigation"></div>
     <p class="note" id="detail-note"></p>
   </div>
 </dialog>
@@ -468,7 +527,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
 (() => {
   const PAGE = 20;
   const TOP_MODS = 8;
-  const GRID_PAGE = 6;
+  const GRID_PAGE = 12;
   const TOP_FINDINGS = 6;
   const GRID_PREFIX = /^\[AE2 Grid\]\s*/;
   const CHART_BUCKETS = 800;
@@ -489,7 +548,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     { id: 'deep', label: 'AE2 deep dive' }
   ];
   const PART_COLUMNS = [
-    { key: 'name', label: 'Part' },
+    { key: 'label', label: 'Part' },
     { key: 'side', label: 'Side', wide: true },
     { key: 'facing', label: 'Facing target' },
     { key: 'owner', label: 'FTB owner', wide: true },
@@ -498,7 +557,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     { key: 'micros', label: 'µs/tick', numeric: true }
   ];
   const ROW_COLUMNS = [
-    { key: 'name', label: 'Source' },
+    { key: 'label', label: 'Source' },
     { key: 'mod', label: 'Mod', wide: true },
     { key: 'owner', label: 'FTB owner', wide: true },
     { key: 'place', label: 'Location', wide: true },
@@ -506,12 +565,31 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     { key: 'micros', label: 'µs/tick', numeric: true }
   ];
   const CHUNK_COLUMNS = [
-    { key: 'name', label: 'Chunk' },
+    { key: 'chunk', label: 'Chunk' },
     { key: 'owner', label: 'FTB owner', wide: true },
     { key: 'hottest', label: 'Hottest source', wide: true },
     { key: 'sources', label: 'Sources', wide: true, numeric: true },
     { key: 'micros', label: 'µs/tick', numeric: true }
   ];
+  const GRID_SORTS = [
+    { key: 'micros', label: 'Time per tick', direction: -1 },
+    { key: 'nodes', label: 'Nodes', direction: -1 },
+    { key: 'storageBuses', label: 'Storage buses', direction: -1 },
+    { key: 'activeCpus', label: 'Active CPUs', direction: -1 },
+    { key: 'owner', label: 'FTB owner', direction: 1 },
+    { key: 'place', label: 'Location', direction: 1 }
+  ];
+  const LISTS = {
+    sources: { size: PAGE, top: 'source-results', render: renderSources },
+    findings: { size: PAGE, top: 'findings-results', render: renderFindings },
+    grids: { size: GRID_PAGE, top: 'grid-results', render: renderGrids },
+    parts: { size: PAGE, top: 'parts-results', render: renderParts },
+    detail: { size: PAGE, top: 'detail-results', render: renderDetail }
+  };
+  const RESCAN = /^(Before you change anything, rescan [^.]*\.)(?: If it stays this costly: )?/;
+  const RESCAN_AGAIN = ' If the server just started or reloaded, rescan first.';
+  const HOTTEST = { key: 'micros', direction: -1 };
+  const NO_FILTERS = { search: '', kind: '', mod: '', owner: '', dim: '', finding: '' };
 
   const $ = id => document.getElementById(id);
   const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
@@ -530,12 +608,12 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   ];
 
   const state = {
-    reports: [], id: null, data: null, view: 'overview', tab: 'blocks', allMods: false, limit: PAGE,
-    sort: { key: 'micros', direction: -1 },
-    filters: { search: '', kind: '', mod: '', owner: '', dim: '' },
-    sample: 0, gridLimit: GRID_PAGE, findingLimit: PAGE,
-    parts: { search: '', limit: PAGE, sort: { key: 'micros', direction: -1 } },
-    detail: { rows: [], finding: null, search: '', limit: PAGE }
+    reports: [], id: null, data: null, view: 'overview', tab: 'blocks', allMods: false, sample: 0,
+    pages: { sources: 0, findings: 0, grids: 0, parts: 0, detail: 0 },
+    sort: HOTTEST, filters: { ...NO_FILTERS },
+    grids: { search: '', sort: GRID_SORTS[0] },
+    parts: { search: '', sort: HOTTEST },
+    detail: { rows: [], finding: null, search: '' }
   };
   let lanes = [];
   let listRequest = null;
@@ -649,24 +727,26 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     };
   }
 
-  // Older reports only carry the position of a finding, so its measured time has to identify the source there.
-  function linkRows(finding, indices, rows, byIndex) {
+  // Older reports only carry the position of a finding, so its measured time has to identify the mod or source.
+  function linkRows(finding, indices, rows, byIndex, mods) {
     if (Array.isArray(indices)) {
       const linked = indices.map(index => byIndex.get(index));
       if (linked.every(Boolean)) return { rows: linked, link: 'exact' };
     }
+    const total = mods.find(mod => mod.us_per_tick === finding.impact && finding.title.endsWith(`, ${mod.sources} sources`));
+    if (total) return { rows: rows.filter(row => row.mod === total.mod), link: 'exact' };
     const here = finding.tp ? rows.filter(row => row.tp === finding.tp) : [];
     const measured = micros => finding.impact !== null && micros !== null && Math.abs(micros - finding.impact) <= 0.51;
     const exact = here.filter(row => measured(row.micros) || row.grid?.services.some(service => measured(service.micros)));
     return exact.length === 1 ? { rows: exact, link: 'exact' } : { rows: here, link: 'position' };
   }
 
-  function readFindings(diagnostics, mspt, rows) {
+  function readFindings({ diagnostics, mspt, mods }, rows) {
     if (!Array.isArray(diagnostics)) return null;
     const byIndex = new Map(rows.filter(row => row.index !== null).map(row => [row.index, row]));
     return diagnostics.filter(item => typeof item === 'string' ? item.trim() : typeof item?.title === 'string').map(item => {
       const finding = typeof item === 'string' ? readLegacyHint(item, mspt) : readFinding(item);
-      return { ...finding, ...linkRows(finding, item.rowIndices, rows, byIndex) };
+      return { ...finding, ...linkRows(finding, item.rowIndices, rows, byIndex, mods) };
     });
   }
 
@@ -681,13 +761,15 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     if (!valid) throw new Error('This report has an unexpected format.');
 
     const rows = Object.entries(raw.rows_by_kind).flatMap(([kind, entries]) => entries.map(entry => ({
-      kind, ...readName(kind, entry), mod: entry.mod, owner: entry.owner || '', dim: entry.dim, side: entry.side || '',
-      x: entry.x, y: entry.y, z: entry.z, place: `${entry.dim} ${entry.x} ${entry.y} ${entry.z}`,
+      kind, ...readName(kind, entry), label: '', mod: entry.mod, owner: entry.owner || '', dim: entry.dim, side: entry.side || '',
+      x: entry.x, y: entry.y, z: entry.z,
       micros: entry.us_per_tick, percent: entry.percent, calls: entry.calls, tp: entry.tp,
       facing: typeof entry.target === 'string' ? entry.target : '', grid: readGrid(entry.grid),
       index: Number.isInteger(entry.rowIndex) ? entry.rowIndex : null, inspection: readInspection(entry.inspection),
       text: [entry.name, entry.pivot, kind === 'ae2_grid' ? 'ME Network' : '', entry.mod, entry.owner, entry.dim, entry.x, entry.y, entry.z, entry.side, entry.target].join(' ').toLowerCase()
     })));
+
+    for (const row of rows) row.label = row.name.startsWith(`${row.mod}:`) ? row.name.slice(row.mod.length + 1) : row.name;
 
     // Grid time includes its parts, so only the remainder counts when ranking rows inside a chunk.
     const gridMicros = sum(rows.filter(row => row.kind === 'ae2_grid'));
@@ -707,19 +789,21 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       const target = members.reduce((best, row) => ownMicros(row) > ownMicros(best) ? row : best);
       const name = `${chunk.chunk_x}, ${chunk.chunk_z}`;
       return {
-        members, target, name, dim: chunk.dim, owner: target.owner, hottest: target.name, sources: chunk.sources,
+        members, target, name, x: chunk.chunk_x, z: chunk.chunk_z, dim: chunk.dim, owner: target.owner, hottest: target.name, sources: chunk.sources,
         micros: chunk.us_per_tick, percent: chunk.percent, tp: target.tp,
         text: `${name} ${chunk.chunk_x} ${chunk.chunk_z} ${chunk.dim} ${target.owner}`.toLowerCase()
       };
     });
+    const items = Object.fromEntries(TABS.map(tab => [tab.id, tab.id === 'chunks' ? chunks : rows.filter(row => Object.hasOwn(tab.kinds, row.kind))]));
+    items.grids = rows.filter(row => row.kind === 'ae2_grid');
+    items.parts = rows.filter(row => row.kind === 'ae2_node');
     return {
-      raw, rows, chunks, inspected: rows.some(row => row.inspection), timeline: readTimeline(raw.timeline), findings: readFindings(raw.diagnostics, raw.mspt, rows),
+      raw, rows, items, sorted: new Map(), inspected: rows.some(row => row.inspection), timeline: readTimeline(raw.timeline), findings: readFindings(raw, rows),
       legacyFindings: Array.isArray(raw.diagnostics) && raw.diagnostics.some(item => typeof item === 'string')
     };
   }
 
   const tabOf = id => TABS.find(tab => tab.id === id);
-  const shortName = row => row.name.startsWith(`${row.mod}:`) ? row.name.slice(row.mod.length + 1) : row.name;
   const filtering = () => Object.values(state.filters).some(Boolean);
   // Select values carry a "=" prefix so an empty owner stays distinct from "all".
   const picks = (filter, value) => !filter || filter === `=${value}`;
@@ -729,20 +813,101 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     return text => words.every(word => text.includes(word));
   }
 
-  const sortRows = (rows, { key, direction }) => rows.sort((a, b) =>
-    direction * (typeof a[key] === 'number' ? a[key] - b[key] : collator.compare(a[key], b[key])) || b.micros - a.micros);
+  const COMPARE = {
+    place: (a, b) => collator.compare(a.dim, b.dim) || a.x - b.x || a.y - b.y || a.z - b.z,
+    chunk: (a, b) => a.x - b.x || a.z - b.z || collator.compare(a.dim, b.dim)
+  };
+  const isBlank = value => value === null || value === undefined || value === '';
+
+  // Unknown values stay at the end in both directions.
+  function comparator({ key, direction }) {
+    const compare = COMPARE[key];
+    if (compare) return (a, b) => direction * compare(a, b) || b.micros - a.micros;
+    const read = ['nodes', 'storageBuses', 'activeCpus'].includes(key) ? row => row.grid?.[key] : item => item[key];
+    return (a, b) => {
+      const x = read(a);
+      const y = read(b);
+      const order = isBlank(x) || isBlank(y) ? isBlank(x) - isBlank(y) : direction * (typeof x === 'number' ? x - y : collator.compare(x, y));
+      return order || b.micros - a.micros;
+    };
+  }
+
+  // Every order is sorted once per report, so typing in a filter only has to filter.
+  function ordered(list, sort) {
+    const { sorted, items } = state.data;
+    const key = `${list} ${sort.key} ${sort.direction}`;
+    if (!sorted.has(key)) sorted.set(key, [...items[list]].sort(comparator(sort)));
+    return sorted.get(key);
+  }
 
   function matches(tab) {
-    const { search, kind, mod, owner, dim } = state.filters;
+    const { search, kind, mod, owner, dim, finding } = state.filters;
     const found = textMatcher(search);
     const placed = item => picks(owner, item.owner) && picks(dim, item.dim);
+    const chosen = row => picks(mod, row.mod) && (!finding || finding.rows.has(row));
+    const items = tab.id === state.tab ? ordered(tab.id, state.sort) : state.data.items[tab.id];
     if (tab.id === 'chunks') {
-      return state.data.chunks.filter(chunk => placed(chunk)
-        && (found(chunk.text) ? chunk.members.some(row => picks(mod, row.mod))
-          : chunk.members.some(row => picks(mod, row.mod) && found(row.text))));
+      return items.filter(chunk => {
+        if (!placed(chunk)) return false;
+        const named = found(chunk.text);
+        return chunk.members.some(row => chosen(row) && (named || found(row.text)));
+      });
     }
-    return state.data.rows.filter(row => Object.hasOwn(tab.kinds, row.kind)
-      && (tab.id !== state.tab || picks(kind, row.kind)) && placed(row) && picks(mod, row.mod) && found(row.text));
+    return items.filter(row => (tab.id !== state.tab || picks(kind, row.kind)) && placed(row) && chosen(row) && found(row.text));
+  }
+
+  // A fixed page keeps the render cost equal however far the reader goes.
+  function pageOf(list, items) {
+    const { size } = LISTS[list];
+    const last = Math.max(0, Math.ceil(items.length / size) - 1);
+    const page = state.pages[list] = Math.min(state.pages[list], last);
+    for (const pager of document.querySelectorAll(`[data-pager="${list}"]`)) {
+      pager.hidden = last === 0;
+      pager.querySelector('[data-step="back"]').disabled = page === 0;
+      pager.querySelector('[data-step="next"]').disabled = page === last;
+      const input = pager.querySelector('input');
+      input.max = last + 1;
+      input.value = page + 1;
+      input.nextSibling.textContent = `of ${whole.format(last + 1)}`;
+    }
+    return items.slice(page * size, (page + 1) * size);
+  }
+
+  function rangeText(list, total, word) {
+    const { size } = LISTS[list];
+    if (total <= size) return plural(total, word);
+    const start = state.pages[list] * size;
+    return `${whole.format(start + 1)}–${whole.format(Math.min(total, start + size))} of ${plural(total, word)}`;
+  }
+
+  // The pager below a list hands over to the one above it, because the new page starts there.
+  function goToPage(list, page, pager, step) {
+    state.pages[list] = Math.max(0, page);
+    LISTS[list].render();
+    const top = document.querySelector(`[data-pager="${list}"]`);
+    if (pager !== top) $(LISTS[list].top).scrollIntoView({ block: 'start' });
+    const control = top.querySelector(`[data-step="${step}"]`);
+    (control.disabled ? top.querySelector('button:enabled') : control).focus({ preventScroll: true });
+  }
+
+  function buildPager(pager) {
+    const list = pager.dataset.pager;
+    const stepButton = (step, offset, ...content) => {
+      const button = el('button', 'btn', ...content);
+      button.type = 'button';
+      button.dataset.step = step;
+      button.addEventListener('click', () => goToPage(list, state.pages[list] + offset, pager, step));
+      return button;
+    };
+    const back = icon('next');
+    back.classList.add('back');
+    const input = el('input');
+    input.type = 'number';
+    input.min = 1;
+    input.dataset.step = 'page';
+    input.addEventListener('change', () => goToPage(list, (Math.trunc(Number(input.value)) || 1) - 1, pager, 'page'));
+    pager.setAttribute('aria-label', `Pages of ${list === 'detail' ? 'these sources' : list}`);
+    pager.append(stepButton('back', -1, back, 'Previous'), el('label', '', 'Page', input, el('span')), stepButton('next', 1, 'Next', icon('next')));
   }
 
   function copyText(text) {
@@ -761,7 +926,13 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   function copyButton(command, label) {
-    const button = el('button', 'copy', icon('copy'), ...(label ? [el('span', '', label)] : []));
+    const text = label ? [el('span', '', label)] : [];
+    const button = el('button', 'copy', icon('copy'), ...text);
+    const mark = done => {
+      button.classList.toggle('done', done);
+      button.firstChild.replaceWith(icon(done ? 'check' : 'copy'));
+      for (const node of text) node.textContent = done ? 'Copied!' : label;
+    };
     button.type = 'button';
     button.title = command;
     button.setAttribute('aria-label', `Copy ${command}`);
@@ -774,13 +945,9 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
         return;
       }
       clearTimeout(timer);
-      button.classList.add('done');
-      button.firstChild.replaceWith(icon('check'));
-      toast('Copied. Paste it in the game chat.');
-      timer = setTimeout(() => {
-        button.classList.remove('done');
-        button.firstChild.replaceWith(icon('copy'));
-      }, 1600);
+      mark(true);
+      toast('Copied! Paste it in the game chat.');
+      timer = setTimeout(() => mark(false), 1600);
     });
     return button;
   }
@@ -832,15 +999,15 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     const tpsLevel = tps >= 19.5 ? ['good', 'Full speed'] : tps >= 15 ? ['warn', 'Slowed'] : ['bad', 'Severe lag'];
     const msptLevel = mspt <= 40 ? ['good', 'Within budget'] : mspt <= TICK_BUDGET_MS ? ['warn', 'Near limit'] : ['bad', 'Over budget'];
     const spare = TICK_BUDGET_MS - mspt;
-    const msptCard = statCard('MSPT', precise.format(mspt), 'ms average', `${precise.format(Math.abs(spare))} ms ${spare >= 0 ? 'left of' : 'over'} the ${TICK_BUDGET_MS} ms budget`,
+    const msptCard = statCard('MSPT', precise.format(mspt), 'ms average', `${precise.format(Math.abs(spare))} ms ${spare >= 0 ? 'left of' : 'over'} the ${TICK_BUDGET_MS} ms budget${spread ? `, ${plural(series('mspt').length, 'sample')}` : ''}`,
       { tone: msptLevel[0], label: msptLevel[1], fill: mspt / TICK_BUDGET_MS });
     msptCard.classList.add('full');
-    msptCard.append(figures('', (spread || [['Min'], ['Med'], ['P95'], ['Max']]).map(([name, value]) => [name, spread ? precise.format(value) : '–'])),
-      el('p', 'stat-note', spread ? `Spread over ${plural(series('mspt').length, 'timeline sample')}` : 'Spread not recorded in this report'));
+    msptCard.append(spread ? figures('spread', spread.map(([name, value]) => [name, precise.format(value)]))
+      : el('p', 'stat-note', 'Spread not recorded in this report'));
     $('stats').replaceChildren(
       statCard('TPS', precise.format(tps), `/ ${FULL_TPS}`, 'Ticks per second', { tone: tpsLevel[0], label: tpsLevel[1], fill: tps / FULL_TPS }),
       msptCard,
-      statCard('Heap used', precise.format(heap / 1024 ** 3), 'GiB', `${whole.format(gc)} ms spent in garbage collection (GC) during the scan`),
+      statCard('Heap used', precise.format(heap / 1024 ** 3), 'GiB', `${whole.format(gc)} ms of garbage collection (GC) during the scan`),
       worldCard()
     );
   }
@@ -917,10 +1084,13 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     selectSample(timeline.length - 1);
   }
 
+  const slowestSample = () => state.data.timeline.reduce((best, point, index, all) => (point.mspt ?? -1) > (all[best].mspt ?? -1) ? index : best, 0);
+
   function selectSample(index) {
     const { timeline } = state.data;
     state.sample = Math.min(timeline.length - 1, Math.max(0, index));
-    const position = `Sample ${whole.format(state.sample + 1)} of ${whole.format(timeline.length)}`;
+    const slowest = series('mspt').length > 0 && state.sample === slowestSample();
+    const position = `Sample ${whole.format(state.sample + 1)} of ${whole.format(timeline.length)}${slowest ? ', the slowest' : ''}`;
     for (const lane of lanes.filter(item => item.values)) {
       const value = lane.values[state.sample];
       lane.value.textContent = formatKnown(lane.format, value);
@@ -934,18 +1104,34 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       [position, ...LANES.map(lane => `${lane.label} ${formatKnown(lane.format, timeline[state.sample][lane.key])}`)].join(', '));
   }
 
-  function findingItem(finding, marker) {
-    const open = el('button', 'open', finding.title);
-    open.type = 'button';
-    open.setAttribute('aria-haspopup', 'dialog');
-    open.addEventListener('click', () => openFinding(finding));
-    const title = el('h3', '', open);
+  // The exporter opens many fixes with one shared rescan warning; the lists show it once and the dialog keeps the full text.
+  function splitRescan(fix) {
+    const [prefix, warning] = RESCAN.exec(fix) || [];
+    return warning ? { warning, fix: fix.slice(prefix.length).replace(RESCAN_AGAIN, '') || 'Rescan first.' } : { warning: '', fix };
+  }
+
+  function renderRescan(view, findings) {
+    const warning = findings.map(finding => splitRescan(finding.fix).warning).find(Boolean);
+    const line = document.querySelector(`[data-rescan="${view}"]`);
+    line.hidden = !warning;
+    line.replaceChildren(...warning ? [icon('warn'), el('span', '', `${warning} The fixes below are for costs that remain.`)] : []);
+  }
+
+  function findingItem(finding, marker, lead = false) {
+    const { fix } = splitRescan(finding.fix);
+    const title = el('h3', '', openButton(finding.title, () => openFinding(finding)));
     if (finding.ae2) title.append(el('span', 'tag', 'AE2'));
-    const body = el('div', '', title);
-    const where = [finding.owner && `Owned by ${finding.owner}`, finding.location].filter(Boolean).join(', ');
-    if (where) body.append(el('p', 'sub', where));
-    if (finding.why) body.append(el('p', 'sub why', finding.why));
-    if (finding.fix) body.append(el('p', 'fix', el('strong', '', 'Fix: '), finding.fix));
+    const where = [finding.owner && `Owned by ${finding.owner}`, placeOf(finding)].filter(Boolean).join(', ');
+    const place = where ? [el('p', 'sub', where)] : [];
+    const body = el('div');
+    if (lead) {
+      const parts = [['What', [title, ...place]], ['Why', finding.why && el('p', 'why', finding.why)], ['Fix', fix && el('p', 'fix', fix)]].filter(([, content]) => content);
+      body.append(el('dl', 'lead', ...parts.flatMap(([name, content]) => [el('dt', '', name), el('dd', '', ...[content].flat())])));
+    } else {
+      body.append(title, ...place);
+      if (finding.why) body.append(el('p', 'sub why', finding.why));
+      if (fix) body.append(el('p', 'fix', el('strong', '', 'Fix: '), fix));
+    }
     const hint = el('span', 'hint', finding.rows.length ? `Show ${plural(finding.rows.length, 'source')}` : 'Show details', icon('next'));
     hint.setAttribute('aria-hidden', 'true');
     body.append(hint);
@@ -959,19 +1145,20 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   function renderFindings() {
     const { findings, legacyFindings } = state.data;
     const all = findings || [];
-    const shown = all.slice(0, state.findingLimit);
+    const shown = pageOf('findings', all);
+    const first = state.pages.findings * PAGE;
     const top = all.filter(finding => !finding.unmeasured).slice(0, TOP_FINDINGS);
     const warnings = all.filter(finding => finding.unmeasured);
-    $('top-findings').replaceChildren(...top.map((finding, index) => findingItem(finding, String(index + 1))));
+    $('top-findings').replaceChildren(...top.map((finding, index) => findingItem(finding, String(index + 1), index === 0)));
     $('top-findings').hidden = !top.length;
+    renderRescan('overview', [...top, ...warnings]);
+    renderRescan('diagnostics', all);
     $('warnings').replaceChildren(...warnings.map(finding => findingItem(finding, icon('warn'))));
     $('warnings').hidden = !warnings.length;
-    $('findings').replaceChildren(...shown.map((finding, index) => findingItem(finding, String(index + 1))));
-    for (const id of ['findings', 'all-findings', 'findings-count']) $(id).hidden = !all.length;
+    $('findings').replaceChildren(...shown.map((finding, index) => findingItem(finding, String(first + index + 1))));
+    for (const id of ['findings', 'all-findings', 'findings-results']) $(id).hidden = !all.length;
     $('all-findings').textContent = all.length > TOP_FINDINGS ? `See all ${whole.format(all.length)} findings` : 'See details';
-    $('findings-count').textContent = all.length > shown.length ? `Showing ${whole.format(shown.length)} of ${plural(all.length, 'finding')}` : plural(all.length, 'finding');
-    $('findings-more').hidden = all.length <= shown.length;
-    $('findings-more').firstChild.textContent = `Show ${Math.min(PAGE, all.length - shown.length)} more`;
+    $('findings-count').textContent = rangeText('findings', all.length, 'finding');
     for (const note of document.querySelectorAll('[data-legacy-findings]')) note.hidden = !legacyFindings;
     for (const empty of document.querySelectorAll('[data-no-findings]')) {
       empty.hidden = all.length > 0;
@@ -1013,19 +1200,17 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   function renderDetail() {
-    const { rows, search, limit } = state.detail;
+    const { rows, search } = state.detail;
     const found = textMatcher(search);
     const matching = rows.filter(row => found(row.text));
-    $('detail-rows').replaceChildren(...matching.slice(0, limit).map((row, index) => sourceItem(row, index === 0)));
-    $('detail-count').hidden = !rows.length;
-    $('detail-count').textContent = matching.length > limit ? `Showing ${whole.format(limit)} of ${plural(matching.length, 'source')}, most expensive first`
-      : matching.length ? plural(matching.length, 'source') : 'No sources match this search.';
-    $('detail-more').hidden = matching.length <= limit;
-    $('detail-more').firstChild.textContent = `Show ${Math.min(PAGE, matching.length - limit)} more`;
+    $('detail-rows').replaceChildren(...pageOf('detail', matching).map((row, index) => sourceItem(row, index === 0)));
+    $('detail-results').hidden = !rows.length;
+    $('detail-count').textContent = matching.length ? `${rangeText('detail', matching.length, 'source')}${matching.length > 1 ? ', most expensive first' : ''}` : 'No sources match this search.';
   }
 
   function openDetail({ title, summary, rows, finding = null, advised = finding, actions = [], note = '' }) {
-    state.detail = { rows: sortRows([...rows], { key: 'micros', direction: -1 }), finding: advised, search: '', limit: PAGE };
+    state.detail = { rows: [...rows].sort(comparator(HOTTEST)), finding: advised, search: '' };
+    state.pages.detail = 0;
     const notes = [note, rows.length && !state.data.inspected && 'This report was saved without the reason per source. Run a new scan to record it.',
       ['ae2_grid', 'ae2_node'].every(kind => rows.some(row => row.kind === kind)) && 'ME Network time includes the time of its parts, so they should not be added together.'];
     $('detail-title').textContent = title;
@@ -1036,10 +1221,51 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     $('detail-query').value = '';
     $('detail-note').textContent = notes.filter(Boolean).join(' ');
     renderDetail();
-    $('detail').showModal();
+    if (!$('detail').open) $('detail').showModal();
     $('detail-body').scrollTop = 0;
   }
 
+  function drillButton(label, filters) {
+    const button = el('button', 'btn', label, icon('next'));
+    button.type = 'button';
+    button.addEventListener('click', () => drillInto(filters));
+    return button;
+  }
+
+  // Opens the tab that holds most of the measured time behind these filters.
+  function drillInto(filters) {
+    $('detail').close();
+    state.filters = { ...NO_FILTERS, ...filters };
+    const time = new Map(TABS.filter(tab => tab.id !== 'chunks').map(tab => [tab.id, sum(matches(tab))]));
+    state.tab = [...time.keys()].reduce((best, id) => time.get(id) > time.get(best) ? id : best);
+    state.sort = HOTTEST;
+    selectView('overview');
+    syncFilters();
+    filtersChanged();
+    $('panel').focus({ preventScroll: true });
+    $('sources').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
+  const modDrill = mod => drillButton(`All sources of ${mod}`, { mod: `=${mod}` });
+
+  function openSource(row) {
+    openDetail({
+      title: row.name, rows: [row], summary: `${precise.format(row.micros)} µs per tick, ${precise.format(row.percent)}% of tick`,
+      actions: [modDrill(row.mod), ...(row.owner ? [drillButton(`All sources of ${row.owner}`, { owner: `=${row.owner}` })] : [])]
+    });
+  }
+
+  function openChunk(chunk) {
+    openDetail({
+      title: `Chunk ${chunk.name}`, rows: chunk.members,
+      summary: `${chunk.dim}, ${precise.format(chunk.micros)} µs per tick, ${precise.format(chunk.percent)}% of tick`
+    });
+  }
+
+  function placeOf({ title, location }) {
+    const position = location.split(' in ')[0];
+    return position && title.endsWith(` at ${position}`) ? location.slice(position.length + 1) : location;
+  }
   function openFinding(finding) {
     const { rows, link } = finding;
     const note = link === 'exact' ? rows.length ? '' : 'This finding is not tied to single blocks.'
@@ -1049,22 +1275,17 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     openDetail({
       title: finding.title, rows, finding, note,
       summary: [finding.unmeasured ? 'Cost not measured' : finding.impact === null ? '' : `${whole.format(finding.impact)} µs per tick`,
-        finding.percent === null ? '' : `${decimal.format(finding.percent)}% of tick`, finding.owner && `owned by ${finding.owner}`, finding.location].filter(Boolean).join(', '),
-      actions: finding.tp && rows.length !== 1 ? [commandLine(finding.tp)] : []
+        finding.percent === null ? '' : `${decimal.format(finding.percent)}% of tick`, finding.owner && `owned by ${finding.owner}`, placeOf(finding)].filter(Boolean).join(', '),
+      actions: [...(finding.tp && rows.length !== 1 ? [commandLine(finding.tp)] : []),
+        ...(link === 'exact' && rows.length ? [drillButton('Show in Lag sources', { finding: { title: finding.title, rows: new Set(rows) } })] : [])]
     });
   }
 
   function openMod(mod) {
     const rows = state.data.rows.filter(row => row.mod === mod.mod);
     const total = state.data.findings?.find(finding => finding.link === 'exact' && finding.rows.length === rows.length && finding.rows.every(row => row.mod === mod.mod));
-    const filter = el('button', 'btn', state.filters.mod === `=${mod.mod}` ? 'Stop filtering Lag sources by this mod' : 'Filter Lag sources by this mod');
-    filter.type = 'button';
-    filter.addEventListener('click', () => {
-      $('detail').close();
-      pickMod(mod.mod);
-    });
     openDetail({
-      title: mod.mod, rows, advised: total || null, actions: [filter],
+      title: mod.mod, rows, advised: total || null, actions: [modDrill(mod.mod)],
       summary: `${decimal.format(mod.us_per_tick)} µs per tick, ${decimal.format(mod.percent)}% of tick, ${plural(mod.sources, 'source')}`
     });
   }
@@ -1104,20 +1325,36 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   function renderGrids() {
-    const grids = sortRows(state.data.rows.filter(row => row.kind === 'ae2_grid'), { key: 'micros', direction: -1 });
-    $('grids').replaceChildren(...grids.slice(0, state.gridLimit).map(gridCard));
-    $('grids-empty').hidden = grids.length > 0;
-    $('grids-total').textContent = grids.length ? `${plural(grids.length, 'network')}, ${precise.format(sum(grids) / 1000)} ms per tick together` : '';
-    $('grids-more').hidden = grids.length <= state.gridLimit;
-    $('grids-more').firstChild.textContent = `Show ${Math.min(GRID_PAGE, grids.length - state.gridLimit)} more`;
+    const { search, sort } = state.grids;
+    const found = textMatcher(search);
+    const all = state.data.items.grids;
+    const grids = ordered('grids', sort).filter(row => found(row.text));
+    $('grids').replaceChildren(...pageOf('grids', grids).map(gridCard));
+    $('grid-tools').hidden = !all.length;
+    $('grids-count').textContent = grids.length ? rangeText('grids', grids.length, 'network') : search ? 'No networks match this search.' : 'This scan measured no ME Networks.';
+    $('grids-total').textContent = all.length ? `${plural(all.length, 'network')}, ${precise.format(sum(all) / 1000)} ms per tick together` : '';
+  }
+
+  // Identifiers may wrap after a separator, so a narrow column does not cut a word.
+  function breakable(text) {
+    const parts = text.split(/(?<=[:_/])/);
+    return el('span', '', ...parts.flatMap((part, index) => index ? [document.createElement('wbr'), part] : [part]));
+  }
+
+  function openButton(label, open) {
+    const button = el('button', 'open', breakable(label));
+    button.type = 'button';
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.addEventListener('click', open);
+    return button;
   }
 
   function partRow(row) {
-    const name = el('td', 'main-cell', shortName(row), el('div', 'sub meta', row.side ? `${row.side} side` : 'No side'),
+    const name = el('td', 'main-cell', openButton(row.label, () => openSource(row)), el('div', 'sub meta', row.side ? `${row.side} side` : 'No side'),
       el('div', 'sub meta', row.owner ? `Owned by ${row.owner}` : 'No known claim'), el('div', 'sub meta', `${row.dim} ${row.x} ${row.y} ${row.z}`));
     return el('tr', '', name,
       el('td', row.side ? 'wide' : 'wide muted', row.side || 'None'),
-      el('td', row.facing ? '' : 'muted', row.facing || (row.side ? 'Unknown' : 'No side to face')),
+      el('td', row.facing ? '' : 'muted', row.facing ? breakable(row.facing) : (row.side ? 'Unknown' : 'No side to face')),
       ownerCell(row.owner), placeCell(row),
       el('td', 'wide num', whole.format(row.calls)),
       timeCell(row),
@@ -1125,24 +1362,21 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   function renderParts() {
-    const { search, sort, limit } = state.parts;
+    const { search, sort } = state.parts;
     const found = textMatcher(search);
-    const rows = sortRows(state.data.rows.filter(row => row.kind === 'ae2_node' && found(row.text)), sort);
+    const rows = ordered('parts', sort).filter(row => found(row.text));
     renderHead($('parts-head'), PART_COLUMNS, sort, next => {
       state.parts.sort = next;
-      state.parts.limit = PAGE;
+      state.pages.parts = 0;
       renderParts();
     });
-    $('parts-body').replaceChildren(...rows.slice(0, limit).map(partRow));
+    $('parts-body').replaceChildren(...pageOf('parts', rows).map(partRow));
     $('parts-table').hidden = !rows.length;
-    $('parts-count').textContent = rows.length > limit ? `Showing ${whole.format(limit)} of ${plural(rows.length, 'part')}`
-      : rows.length ? plural(rows.length, 'part') : search ? 'No parts match this search.' : 'This scan measured no AE2 parts.';
-    $('parts-more').hidden = rows.length <= limit;
-    $('parts-more').firstChild.textContent = `Show ${Math.min(PAGE, rows.length - limit)} more`;
+    $('parts-count').textContent = rows.length ? rangeText('parts', rows.length, 'part') : search ? 'No parts match this search.' : 'This scan measured no AE2 parts.';
   }
 
   function renderViews() {
-    const counts = { diagnostics: state.data.findings?.length, deep: state.data.rows.filter(row => row.kind === 'ae2_grid').length };
+    const counts = { diagnostics: state.data.findings?.length, deep: state.data.items.grids.length };
     markTabs($('views'), 'view', VIEWS, state.view, id => counts[id] === undefined ? '' : whole.format(counts[id]));
     for (const { id } of VIEWS) $(`panel-${id}`).hidden = id !== state.view;
   }
@@ -1168,26 +1402,6 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     $('mods-more').firstChild.textContent = state.allMods ? `Show top ${TOP_MODS}` : `Show all ${mods.length} mods`;
   }
 
-  function pickMod(mod) {
-    const active = state.filters.mod === `=${mod}`;
-    state.filters.mod = active ? '' : `=${mod}`;
-    state.limit = PAGE;
-    if (!active) {
-      if (!matches(tabOf(state.tab)).length) {
-        const hottest = state.data.rows.filter(row => row.mod === mod).reduce((best, row) => row.micros > best.micros ? row : best);
-        state.tab = TABS.find(tab => Object.hasOwn(tab.kinds, hottest.kind)).id;
-        state.filters = { search: '', kind: '', mod: `=${mod}`, owner: '', dim: '' };
-      }
-      $('panel').focus({ preventScroll: true });
-      $('sources').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    }
-    for (const button of document.querySelectorAll('.mod-pick')) {
-      button.classList.toggle('filtered', !active && button.firstChild.textContent === mod);
-    }
-    syncFilters();
-    renderSources();
-  }
-
   function fillSelect(select, all, entries, value) {
     select.replaceChildren(new Option(all, ''), ...entries.map(([key, label]) => new Option(label, `=${key}`)));
     select.value = value;
@@ -1208,6 +1422,35 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     fillSelect($('dim'), 'All dimensions', options.dim, state.filters.dim);
   }
 
+  function filtersChanged() {
+    state.pages.sources = 0;
+    renderMods();
+    renderSources();
+  }
+
+  function renderActiveFilters() {
+    const { search, kind, mod, owner, dim, finding } = state.filters;
+    const labels = {
+      finding: finding && `Finding: ${finding.title}`, search: search && `Search: ${search}`,
+      kind: kind && `Type: ${tabOf(state.tab).kinds[kind.slice(1)]}`, mod: mod && `Mod: ${mod.slice(1)}`,
+      owner: owner && `Owner: ${owner.slice(1) || 'No known claim'}`, dim: dim && `Dimension: ${dim.slice(1)}`
+    };
+    $('chips').replaceChildren(...Object.entries(labels).filter(([, label]) => label).map(([key, label]) => {
+      const chip = el('button', 'chip', el('span', '', label), icon('close'));
+      chip.type = 'button';
+      chip.title = label;
+      chip.setAttribute('aria-label', `Remove filter ${label}`);
+      chip.addEventListener('click', () => {
+        state.filters[key] = '';
+        syncFilters();
+        filtersChanged();
+        ($('chips').firstChild || $('search')).focus({ preventScroll: true });
+      });
+      return chip;
+    }));
+    $('active-filters').hidden = !filtering();
+  }
+
   function syncFilters() {
     const kinds = Object.entries(tabOf(state.tab).kinds);
     $('kind-field').hidden = kinds.length < 2;
@@ -1216,19 +1459,17 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   function clearFilters() {
-    state.filters = { search: '', kind: '', mod: '', owner: '', dim: '' };
-    state.limit = PAGE;
+    state.filters = { ...NO_FILTERS };
     syncFilters();
-    renderMods();
-    renderSources();
+    filtersChanged();
     $('search').focus();
   }
 
   function selectTab(id) {
     state.tab = id;
     state.filters.kind = '';
-    state.sort = { key: 'micros', direction: -1 };
-    state.limit = PAGE;
+    state.sort = HOTTEST;
+    state.pages.sources = 0;
     syncFilters();
     renderSources();
   }
@@ -1284,11 +1525,11 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   function sourceRow(row, tab) {
     const details = row.kind === 'ae2_grid' ? '' : [Object.keys(tab.kinds).length > 1 && tab.kinds[row.kind], row.side && `${row.side} side`, row.facing && `facing ${row.facing}`].filter(Boolean).join(', ');
     const coords = `${row.x} ${row.y} ${row.z}`;
-    const name = el('td', 'main-cell', shortName(row), ...pivotLine(row));
+    const name = el('td', 'main-cell', openButton(row.label, () => openSource(row)), ...pivotLine(row));
     if (details) name.append(el('div', 'sub', details));
     name.append(el('div', 'sub meta', `${row.mod}${row.owner ? `, owned by ${row.owner}` : ''}`), el('div', 'sub meta', `${row.dim} ${coords}`));
     return el('tr', '', name,
-      el('td', 'wide', row.mod),
+      el('td', 'wide', breakable(row.mod)),
       ownerCell(row.owner),
       placeCell(row),
       el('td', 'wide num', whole.format(row.calls)),
@@ -1300,44 +1541,50 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     const { target } = chunk;
     const hottest = `${target.name} at ${target.x} ${target.y} ${target.z}`;
     return el('tr', '',
-      el('td', 'main-cell', chunk.name, el('div', 'sub', chunk.dim),
+      el('td', 'main-cell', openButton(chunk.name, () => openChunk(chunk)), el('div', 'sub', chunk.dim),
         el('div', 'sub meta', chunk.owner ? `Owned by ${chunk.owner}` : 'No known claim'), el('div', 'sub meta', `Hottest: ${hottest}`)),
       ownerCell(chunk.owner),
-      el('td', 'wide', target.name, ...pivotLine(target), el('div', 'sub coords', `${target.x} ${target.y} ${target.z}`)),
+      el('td', 'wide', breakable(target.name), ...pivotLine(target), el('div', 'sub coords', `${target.x} ${target.y} ${target.z}`)),
       el('td', 'wide num', whole.format(chunk.sources)),
       timeCell(chunk),
       el('td', 'tp', copyButton(chunk.tp, 'tp')));
   }
 
   const ownerCell = owner => el('td', owner ? 'wide' : 'wide muted', owner || 'No known claim');
-  const placeCell = row => el('td', 'wide', el('div', 'coords', `${row.x} ${row.y} ${row.z}`), el('div', 'sub', row.dim));
+  const placeCell = row => el('td', 'wide', el('div', 'coords', `${row.x} ${row.y} ${row.z}`), el('div', 'sub', breakable(row.dim)));
   const timeCell = item => el('td', 'num', precise.format(item.micros), el('div', 'sub', `${precise.format(item.percent)}%`));
 
   function renderSources() {
     const tab = tabOf(state.tab);
     const isChunks = tab.id === 'chunks';
     const counts = new Map(TABS.map(item => [item.id, matches(item)]));
-    const found = sortRows(counts.get(tab.id), state.sort);
-    const shown = found.slice(0, state.limit);
+    const found = counts.get(tab.id);
 
     markTabs($('tabs'), 'tab', TABS, state.tab, id => whole.format(counts.get(id).length));
     $('panel').setAttribute('aria-labelledby', `tab-${state.tab}`);
     renderHead($('head'), isChunks ? CHUNK_COLUMNS : ROW_COLUMNS, state.sort, sort => {
       state.sort = sort;
-      state.limit = PAGE;
+      state.pages.sources = 0;
       renderSources();
     });
-    $('body').replaceChildren(...shown.map(item => isChunks ? chunkRow(item) : sourceRow(item, tab)));
+    $('body').replaceChildren(...pageOf('sources', found).map(item => isChunks ? chunkRow(item) : sourceRow(item, tab)));
     $('table').hidden = !found.length;
     $('nothing').hidden = found.length > 0;
     $('nothing-text').textContent = filtering() ? `No ${tab.label} rows match these filters.` : `This scan measured nothing for ${tab.label}.`;
+    const others = filtering() && !found.length ? TABS.filter(item => counts.get(item.id).length) : [];
+    if (others.length) $('nothing-text').textContent += ' Other tabs do have matches:';
+    $('nothing-tabs').replaceChildren(...others.map(({ id, label }) => {
+      const button = el('button', 'btn', `${label} (${whole.format(counts.get(id).length)})`);
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        selectTab(id);
+        $(`tab-${id}`).focus({ preventScroll: true });
+      });
+      return button;
+    }));
     $('nothing-clear').hidden = !filtering();
-    $('clear').disabled = !filtering();
-    $('count').textContent = found.length > shown.length
-      ? `Showing ${whole.format(shown.length)} of ${plural(found.length, isChunks ? 'chunk' : 'row')}`
-      : plural(found.length, isChunks ? 'chunk' : 'row');
-    $('rows-more').hidden = found.length <= shown.length;
-    $('rows-more').firstChild.textContent = `Show ${Math.min(PAGE, found.length - shown.length)} more`;
+    renderActiveFilters();
+    $('count').textContent = rangeText('sources', found.length, isChunks ? 'chunk' : 'row');
     const notes = {
       ae2: 'ME Network time includes the time of its parts, so networks and parts should not be added together.',
       chunks: 'The tp command goes to the hottest source in the chunk. Mod and search filters keep every chunk with a matching source; its time still covers the whole chunk.'
@@ -1393,11 +1640,9 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       const data = prepare(await getJson(`api/report/${encodeURIComponent(id)}.json`, request));
       if (request !== reportRequest) return;
       state.data = data;
-      state.limit = PAGE;
       state.allMods = false;
-      state.gridLimit = GRID_PAGE;
-      state.findingLimit = PAGE;
-      state.parts.limit = PAGE;
+      for (const list of Object.keys(LISTS)) state.pages[list] = 0;
+      state.filters.finding = '';
       $('title').textContent = data.raw.server || 'Server report';
       $('subtitle').textContent = `${dateFormat.format(summary.timestamp)}, scope ${data.raw.scope}, ${plural(data.raw.ticks, 'tick')} measured`;
       renderStats();
@@ -1423,11 +1668,27 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   function hashId() {
+    const text = location.hash.slice(1);
     try {
-      return decodeURIComponent(location.hash.slice(1));
+      return decodeURIComponent(text);
     } catch {
-      return '';
+      return text;
     }
+  }
+
+  function showMissing(id) {
+    if (reportRequest) reportRequest.abort();
+    reportRequest = null;
+    state.id = null;
+    $('detail').close();
+    setDownloads(null);
+    renderPicker();
+    const choose = new Option('Choose a report', '');
+    choose.disabled = choose.hidden = true;
+    $('picker').prepend(choose);
+    $('picker').value = '';
+    showMessage('Report not found', `There is no saved report "${id}". It may have been deleted. Choose another report at the top, or open the newest one.`,
+      'Open newest report', () => openReport(state.reports[0].id));
   }
 
   async function loadList() {
@@ -1444,14 +1705,16 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       if (!reports.length) {
         if (reportRequest) reportRequest.abort();
         reportRequest = null;
+        if (state.id !== null) history.replaceState(null, '', location.pathname);
         state.id = null;
         setDownloads(null);
         showMessage('No lag reports yet', 'Run /lagwatch scan in the game. The report appears here when the scan ends.', 'Check again', loadList);
         return;
       }
       const wanted = state.id === null ? hashId() : wasNewest ? reports[0].id : state.id;
-      const next = reports.some(report => report.id === wanted) ? wanted : reports[0].id;
-      if (next !== state.id || $('report').hidden) openReport(next);
+      const next = wanted || reports[0].id;
+      if (!reports.some(report => report.id === next)) showMissing(next);
+      else if (next !== state.id || $('report').hidden) openReport(next);
       else toast('No newer reports.');
     } catch (error) {
       if (request !== listRequest) return;
@@ -1466,19 +1729,12 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     }
   }
 
+  document.querySelectorAll('[data-pager]').forEach(buildPager);
   buildTabs($('tabs'), 'tab', TABS, () => 'panel', () => state.tab, selectTab);
   buildTabs($('views'), 'view', VIEWS, id => `panel-${id}`, () => state.view, selectView);
   $('all-findings').addEventListener('click', () => {
     selectView('diagnostics');
     $('view-diagnostics').focus();
-  });
-  $('findings-more').firstChild.addEventListener('click', () => {
-    const first = state.findingLimit;
-    state.findingLimit += PAGE;
-    renderFindings();
-    const item = $('findings').children[first];
-    item.tabIndex = -1;
-    item.focus({ preventScroll: true });
   });
   $('timeline').addEventListener('keydown', event => {
     const last = state.data.timeline.length - 1;
@@ -1491,25 +1747,22 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     event.preventDefault();
     selectSample(target);
   });
-  $('slowest').addEventListener('click', () => {
-    selectSample(state.data.timeline.reduce((best, point, index, all) => (point.mspt ?? -1) > (all[best].mspt ?? -1) ? index : best, 0));
-  });
+  $('slowest').addEventListener('click', () => selectSample(slowestSample()));
   $('part-search').addEventListener('input', event => {
     state.parts.search = event.target.value;
-    state.parts.limit = PAGE;
+    state.pages.parts = 0;
     renderParts();
   });
-  $('parts-more').firstChild.addEventListener('click', () => {
-    const first = state.parts.limit;
-    state.parts.limit += PAGE;
-    renderParts();
-    $('parts-body').children[first].querySelector('button').focus({ preventScroll: true });
-  });
-  $('grids-more').firstChild.addEventListener('click', () => {
-    const first = state.gridLimit;
-    state.gridLimit += GRID_PAGE;
+  $('grid-search').addEventListener('input', event => {
+    state.grids.search = event.target.value;
+    state.pages.grids = 0;
     renderGrids();
-    $('grids').children[first].querySelector('button').focus({ preventScroll: true });
+  });
+  $('grid-sort').append(...GRID_SORTS.map(({ key, label }) => new Option(label, key)));
+  $('grid-sort').addEventListener('change', event => {
+    state.grids.sort = GRID_SORTS.find(sort => sort.key === event.target.value);
+    state.pages.grids = 0;
+    renderGrids();
   });
   $('detail-close').addEventListener('click', () => $('detail').close());
   $('detail').addEventListener('close', () => document.body.append($('toast')));
@@ -1520,37 +1773,25 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   });
   $('detail-query').addEventListener('input', event => {
     state.detail.search = event.target.value;
-    state.detail.limit = PAGE;
+    state.pages.detail = 0;
     renderDetail();
-  });
-  $('detail-more').firstChild.addEventListener('click', () => {
-    const first = state.detail.limit;
-    state.detail.limit += PAGE;
-    renderDetail();
-    $('detail-rows').children[first].querySelector('.copy').focus({ preventScroll: true });
   });
   for (const key of ['search', 'kind', 'mod', 'owner', 'dim']) {
     $(key).addEventListener('input', event => {
       state.filters[key] = event.target.value;
-      state.limit = PAGE;
-      if (key === 'mod') renderMods();
-      renderSources();
+      filtersChanged();
     });
   }
   $('clear').addEventListener('click', clearFilters);
   $('nothing-clear').addEventListener('click', clearFilters);
   $('mods-more').firstChild.addEventListener('click', () => { state.allMods = !state.allMods; renderMods(); });
-  $('rows-more').firstChild.addEventListener('click', () => {
-    const first = state.limit;
-    state.limit += PAGE;
-    renderSources();
-    $('body').children[first].querySelector('button').focus({ preventScroll: true });
-  });
   $('picker').addEventListener('change', event => openReport(event.target.value));
   $('refresh').addEventListener('click', loadList);
   window.addEventListener('hashchange', () => {
     const id = hashId();
-    if (id !== state.id && state.reports.some(report => report.id === id)) openReport(id);
+    if (!id || id === state.id || !state.reports.length) return;
+    if (state.reports.some(report => report.id === id)) openReport(id);
+    else showMissing(id);
   });
   loadList();
 })();

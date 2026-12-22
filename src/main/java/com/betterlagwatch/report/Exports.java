@@ -28,6 +28,8 @@ import java.util.stream.Collectors;
 
 public final class Exports {
     static final int TOP_ROWS = 20;
+    static final int DETAILED_FINDINGS = 5;
+    private static final double TICK_BUDGET_MS = 50.0;
     private static final String GRID_KIND = "ae2_grid";
     private static final String TARGET_SEPARATOR = " -> ";
 
@@ -202,19 +204,30 @@ public final class Exports {
 
     static String markdown(Report report, Breakdown breakdown, String serverName) {
         double mspt = report.mspt();
+        List<Diagnostics.Finding> findings = Diagnostics.findings(report);
+        List<Diagnostics.Finding> measured = findings.stream().filter(Exports::measured).toList();
         StringBuilder out = new StringBuilder("# Lag report: ").append(cell(serverName)).append("\n\n");
-        out.append(TOTALS_NOTE).append(" The JSON file with the same name has every row.\n\n");
-        out.append("- Time: ").append(Instant.ofEpochMilli(report.timestamp())).append('\n');
-        out.append("- Scope: ").append(cell(report.scope())).append('\n');
-        out.append("- Ticks: ").append(report.ticks()).append('\n');
-        out.append("- MSPT: ").append(number(mspt)).append('\n');
-        out.append("- TPS: ").append(number(report.tps())).append('\n');
-        out.append("- Heap: ").append(report.heapBytes() / (1024 * 1024)).append(" MiB\n");
-        out.append("- GC: ").append(report.gcMillis()).append(" ms\n");
-        out.append("- Tracked: ").append(number(breakdown.trackedMicros())).append(" µs/t\n");
+        out.append("## Summary\n\n");
+        summary(out, report, breakdown, measured);
+        findings(out, measured);
+        unmeasured(out, findings.stream().filter(finding -> !measured(finding)).toList());
 
-        out.append("\n## Diagnostics\n\n");
-        findings(out, Diagnostics.findings(report));
+        out.append("\n## How to read this report\n\n");
+        out.append("- ").append(TOTALS_NOTE).append('\n');
+        out.append("- 1000 µs/t is 1 ms per tick. Findings can overlap, so do not add them up.\n");
+        out.append("- Costs are measured. An inspection only shows the state of a block when the scan ended, not that this state caused the cost.\n");
+        out.append("- The JSON file with the same name has every finding (`diagnostics`) and every row (`rows_by_kind`)."
+                + " The `rowIndices` of a finding match the `rowIndex` of its rows.\n");
+
+        out.append("\n## Scan details\n\n");
+        detail(out, "Time", Instant.ofEpochMilli(report.timestamp()).toString());
+        detail(out, "Scope", cell(report.scope()));
+        detail(out, "Ticks", String.valueOf(report.ticks()));
+        detail(out, "MSPT", number(mspt));
+        detail(out, "TPS", number(report.tps()));
+        detail(out, "Heap", report.heapBytes() / (1024 * 1024) + " MiB");
+        detail(out, "GC", report.gcMillis() + " ms");
+        detail(out, "Tracked", number(breakdown.trackedMicros()) + " µs/t");
 
         if (!report.timeline().isEmpty()) {
             out.append("\n## Timeline\n\n");
@@ -263,21 +276,78 @@ public final class Exports {
         return out.toString();
     }
 
-    private static void findings(StringBuilder out, List<Diagnostics.Finding> findings) {
-        if (findings.isEmpty()) {
+    private static boolean measured(Diagnostics.Finding finding) {
+        return finding.impactUs() > 0;
+    }
+
+    private static void summary(StringBuilder out, Report report, Breakdown breakdown, List<Diagnostics.Finding> measured) {
+        double mspt = report.mspt();
+        if (mspt > 0) {
+            detail(out, "Speed", number(mspt) + " ms per tick on average, " + (mspt > TICK_BUDGET_MS
+                    ? "which is over the 50 ms limit for 20 TPS" : "which is within the 50 ms limit for 20 TPS"));
+        }
+        detail(out, "Traced", millis(breakdown.trackedMicros()) + " ms per tick was traced to a source"
+                + (mspt > 0 ? " (" + number(breakdown.trackedMicros() / (mspt * 1000.0) * 100.0) + "% of the average tick)" : ""));
+        detail(out, "Largest finding", measured.isEmpty() ? "None"
+                : cell(measured.getFirst().title()) + ", " + millis(measured.getFirst().impactUs()) + " ms per tick");
+        boolean brief = Diagnostics.shortScan(report);
+        if (brief || measured.stream().anyMatch(finding -> finding.fix().startsWith(Diagnostics.WARM_RESCAN))) {
+            String range = report.timeline().size() < 2 ? "" : " Its ticks took between "
+                    + number(report.timeline().stream().mapToDouble(Report.Point::mspt).min().orElseThrow()) + " and "
+                    + number(report.timeline().stream().mapToDouble(Report.Point::mspt).max().orElseThrow()) + " ms.";
+            detail(out, "Warning", (brief ? "This scan is too short to show lasting costs." : "This scan is too short for some findings.") + range + " " + Diagnostics.WARM_RESCAN);
+        }
+    }
+
+    private static void findings(StringBuilder out, List<Diagnostics.Finding> measured) {
+        int detailed = Math.min(DETAILED_FINDINGS, measured.size());
+        out.append("\n## What to fix first (").append(detailed).append(" of ").append(measured.size()).append(")\n\n");
+        if (measured.isEmpty()) {
             out.append("None\n");
             return;
         }
-        int rank = 1;
-        for (Diagnostics.Finding finding : findings) {
-            out.append(rank == 1 ? "" : "\n").append("### ").append(rank++).append(". ").append(cell(finding.title())).append("\n\n");
-            detail(out, "Impact", finding.impactUs() == 0 && finding.tp().isEmpty() ? "Not measured"
-                    : number(finding.impactUs()) + " µs/t (" + number(finding.percentOfTick()) + "% of tick)");
-            detail(out, "Owner", cell(finding.owner()));
-            detail(out, "Location", cell(finding.location()));
-            detail(out, "TP", finding.tp().isBlank() ? "-" : "`" + finding.tp() + "`");
-            detail(out, "Why", cell(finding.why()));
-            detail(out, "Fix", cell(finding.fix()));
+        for (int i = 0; i < detailed; i++) {
+            Diagnostics.Finding finding = measured.get(i);
+            out.append(i == 0 ? "" : "\n").append("### ").append(i + 1).append(". ").append(cell(finding.title())).append("\n\n");
+            detail(out, "What", millis(finding.impactUs()) + " ms per tick (" + number(finding.impactUs()) + " µs/t, "
+                    + number(finding.percentOfTick()) + "% of the average tick)");
+            detail(out, "Where", cell(finding.location()));
+            detail(out, "TP", "`" + finding.tp() + "`");
+            detail(out, "Owner", finding.owner().isBlank() ? "Unknown" : cell(finding.owner()));
+            detail(out, "Why", cell(finding.why().replace(Diagnostics.OVERLAP, "")));
+            detail(out, "Evidence", evidence(finding.rows()));
+            String fix = Diagnostics.withoutRescan(finding.fix());
+            detail(out, "What to change", fix.isEmpty() ? "Nothing yet. Rescan first, as the warning in the summary says." : cell(fix));
+        }
+        List<Diagnostics.Finding> others = measured.subList(detailed, measured.size());
+        if (others.isEmpty()) {
+            return;
+        }
+        section(out, "Other findings", others.size());
+        header(out, "Rank", "Finding", "µs/t", "%", "Owner", "Location", "TP");
+        int rank = detailed;
+        for (Diagnostics.Finding finding : top(others)) {
+            line(out, String.valueOf(++rank), finding.title(), number(finding.impactUs()), number(finding.percentOfTick()),
+                    finding.owner(), finding.location(), finding.tp());
+        }
+    }
+
+    private static String evidence(List<Row> rows) {
+        long inspected = rows.stream().filter(row -> row.inspection() != null).count();
+        return inspected == 0 ? "Timing only. No block was inspected, so the change below is general advice."
+                : "Timing, plus the state of " + inspected + " of " + rows.size() + (rows.size() == 1 ? " source" : " sources")
+                        + " when the scan ended.";
+    }
+
+    private static void unmeasured(StringBuilder out, List<Diagnostics.Finding> warnings) {
+        if (warnings.isEmpty()) {
+            return;
+        }
+        out.append("\n## Server-wide warnings\n");
+        for (Diagnostics.Finding warning : warnings) {
+            out.append("\n### ").append(cell(warning.title())).append("\n\n");
+            detail(out, "Why", cell(warning.why()));
+            detail(out, "What to change", cell(warning.fix()));
         }
     }
 
@@ -355,6 +425,10 @@ public final class Exports {
 
     private static String number(double value) {
         return String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    private static String millis(double micros) {
+        return number(micros / 1000.0);
     }
 
     private static double round(double value) {

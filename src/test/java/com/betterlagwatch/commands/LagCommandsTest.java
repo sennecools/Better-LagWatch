@@ -14,6 +14,7 @@ import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.Vec2;
@@ -175,11 +176,12 @@ class LagCommandsTest {
         List<Component> lines = LagCommands.render(report(grid(MINE, 90, stats), row(MINE, "ae2_node", "Drive", 50)),
                 "ae2", true, OWNED);
 
-        assertEquals(5, lines.size());
-        assertEquals("  Nodes: 1200, storage buses: 14, active CPUs: 3", lines.get(2).getString());
+        assertEquals(6, lines.size());
+        assertEquals("Most expensive AE2 sources:", lines.get(1).getString());
+        assertEquals("  Nodes: 1200, storage buses: 14, active CPUs: 3", lines.get(3).getString());
         assertEquals("  Services: TickManagerService 80.0 µs/t, CraftingService 2.5 µs/t, PathingService unknown",
-                lines.get(3).getString());
-        assertTrue(lines.get(4).getString().contains("Drive"));
+                lines.get(4).getString());
+        assertTrue(lines.get(5).getString().contains("Drive"));
     }
 
     @Test
@@ -189,7 +191,7 @@ class LagCommandsTest {
 
         assertTrue(unknown.contains("Nodes: unknown, storage buses: unknown, active CPUs: unknown"), unknown);
         assertFalse(unknown.contains("Services"), unknown);
-        assertEquals(2, LagCommands.render(report(row(MINE, "ae2_grid", "Grid", 90)), "ae2", true, OWNED).size());
+        assertEquals(3, LagCommands.render(report(row(MINE, "ae2_grid", "Grid", 90)), "ae2", true, OWNED).size());
     }
 
     @Test
@@ -197,12 +199,130 @@ class LagCommandsTest {
         Row grid = grid(MINE, 90, new GridStats(1200, 14, 3, Map.of()));
 
         for (String view : List.of("top", "ae2")) {
-            Component line = LagCommands.render(report(grid), view, true, OWNED).get(1);
+            Component line = LagCommands.render(report(grid), view, true, OWNED).get(2);
             assertTrue(line.getString().contains(grid.displayName() + " @ " + DIM + " 5 64 5"), line.getString());
             Component pivot = line.toFlatList().stream().filter(part -> part.getString().equals(" pivot Grid"))
                     .findFirst().orElseThrow();
             assertEquals(TextColor.fromLegacyFormat(ChatFormatting.GRAY), pivot.getStyle().getColor());
         }
+    }
+
+    @Test
+    void pivotsLeaveOutTheInternalGridLabel() {
+        String device = text(LagCommands.render(report(row(MINE, "ae2_grid", "[AE2 Grid] ae2:controller", 90)), "ae2", true, OWNED));
+        String cable = text(LagCommands.render(report(row(MINE, "ae2_grid", "[AE2 Grid]", 90)), "ae2", true, OWNED));
+
+        assertTrue(device.contains(" pivot ae2:controller [TP]"), device);
+        assertTrue(cable.contains(" pivot cable [TP]"), cable);
+    }
+
+    @Test
+    void ae2ViewListsAe2BlocksThatTickOutsideTheGrid() {
+        Row ring = new Row(MINE, "block", "ae2:quantum_ring", "ae2", "", "owner", 2_631.5, 2);
+
+        String text = text(LagCommands.render(report(ring), "ae2", false, OWNED));
+
+        assertTrue(text.contains("Most expensive AE2 sources:\n2.6 ms/t (26.3%) ae2:quantum_ring @ " + DIM + " 5 64 5"), text);
+    }
+
+    @Test
+    void playersLearnWhyWholeNetworksAreMissing() {
+        Report report = report(row(MINE, "ae2_node", "Drive", 50));
+        String note = "Whole ME networks are only shown to admins";
+
+        assertTrue(text(LagCommands.render(report, "ae2", false, OWNED)).contains(note));
+        assertFalse(text(LagCommands.render(report, "ae2", true, OWNED)).contains(note));
+        assertFalse(text(LagCommands.render(report, "top", false, OWNED)).contains(note));
+    }
+
+    @Test
+    void costsSwitchToMillisecondsAndTinySharesAreNotZero() {
+        String text = text(LagCommands.render(report(
+                row(MINE, "block", "Huge", 779_897.6), row(MINE, "block", "Edge", 999.96),
+                row(MINE, "block", "Below", 999.94), row(MINE, "block", "Tiny", 11)), "top", true, OWNED));
+
+        assertTrue(text.contains("779.9 ms/t (7799.0%) Huge"), text);
+        assertTrue(text.contains("1.0 ms/t (10.0%) Edge"), text);
+        assertTrue(text.contains("999.9 µs/t (10.0%) Below"), text);
+        assertTrue(text.contains("11.0 µs/t (0.1%) Tiny"), text);
+        assertTrue(text(LagCommands.render(new Report(1, "world", 160, 50, 20, 0, 0, List.of(row(MINE, "block", "Tiny", 11))),
+                "top", true, OWNED)).contains("11.0 µs/t (<0.1%) Tiny"));
+    }
+
+    @Test
+    void negligibleSourcesAreSummarisedInsteadOfListed() {
+        Report report = report(row(MINE, "ae2_node", "Drive", 50), row(MINE, "ae2_node", "Idle", 0.5),
+                row(MINE, "ae2_node", "Idle", 0.4), row(THEIRS, "ae2_node", "Secret", 0.3));
+
+        String text = text(LagCommands.render(report, "ae2", false, OWNED));
+
+        assertFalse(text.contains("Idle"), text);
+        assertTrue(text.contains("\nNot shown: 2 smaller sources, at most 0.5 µs/t each.\n"), text);
+        assertTrue(text(LagCommands.render(report(row(MINE, "block", "Idle", 0.5)), "top", true, OWNED))
+                .endsWith("TPS\nNot shown: 1 smaller source, 0.5 µs/t."));
+    }
+
+    @Test
+    void rowHoversLeaveOutBlankFields() {
+        Row unclaimed = new Row(MINE, "block", "Hopper", "mod", "", "", 50, 2);
+        Row bus = new Row(MINE, "ae2_node", "Bus", "ae2", "west -> minecraft:chest", "Alex", 50, 1);
+
+        assertEquals("block from mod\nCalls: 2 in 160 ticks\nOwner: none known", rowHover(unclaimed));
+        assertEquals("ae2_node from ae2\nSide: west -> minecraft:chest\nCalls: 1 in 160 ticks\nOwner: Alex", rowHover(bus));
+    }
+
+    private static String rowHover(Row row) {
+        return LagCommands.render(report(row), "top", true, OWNED).get(2).toFlatList().get(1).getStyle().getHoverEvent()
+                .getValue(HoverEvent.Action.SHOW_TEXT).getString();
+    }
+
+    @Test
+    void repeatedFixesPointToTheFirstOne() {
+        Report report = report(pipe(MINE, 5_000), pipe(new Spot(DIM, 160, 64, 0), 4_000));
+        List<Diagnostics.Finding> findings = Diagnostics.findings(report);
+        assertTrue(findings.stream().map(Diagnostics.Finding::fix).distinct().count() < findings.size());
+
+        assertFindings(findings, LagCommands.render(report, "top", true, OWNED));
+    }
+
+    @Test
+    void shortScansAskForTheRescanOnce() {
+        Report report = shortReport(pipe(MINE, 5_000), pipe(new Spot(DIM, 160, 64, 0), 4_000));
+        List<Diagnostics.Finding> findings = Diagnostics.findings(report);
+        assertTrue(findings.stream().filter(finding -> finding.fix().startsWith(Diagnostics.WARM_RESCAN)).count() > 1);
+
+        List<Component> lines = LagCommands.render(report, "top", true, OWNED);
+
+        assertEquals(Diagnostics.WARM_RESCAN, lines.get(1).getString());
+        assertFindings(findings, lines);
+    }
+
+    @Test
+    void aFixThatIsOnlyTheRescanGetsNoFixLine() {
+        Report report = shortReport(grid(MINE, 9_000, new GridStats(9_000, 900, 90, Map.of("PathingService", 8_000.0))));
+        List<Diagnostics.Finding> network = Diagnostics.findings(report).stream()
+                .filter(finding -> finding.fix().equals(Diagnostics.WARM_RESCAN)).toList();
+        assertEquals(1, network.size());
+
+        List<String> texts = LagCommands.render(report, "ae2", true, OWNED).stream().map(Component::getString).toList();
+
+        int line = IntStream.range(0, texts.size()).filter(i -> texts.get(i).contains(network.getFirst().title())).findFirst().orElseThrow();
+        assertFalse(texts.get(line + 1).startsWith("  Fix: "), texts.toString());
+        assertEquals(Diagnostics.WARM_RESCAN, texts.get(1));
+    }
+
+    @Test
+    void ae2FindingsNameTheFacedBlockOnce() {
+        Row bus = new Row(MINE, "ae2_node", "ae2:storage_bus", "ae2", "west -> minecraft:chest", "", 5_000, 1);
+
+        String line = LagCommands.render(report(bus), "ae2", true, OWNED).stream().map(Component::getString)
+                .filter(text -> text.startsWith("#") && text.contains("Storage bus")).findFirst().orElseThrow();
+
+        assertTrue(line.contains("Storage bus -> minecraft:chest @ 5 64 5 in " + DIM + ", facing west [TP]"), line);
+    }
+
+    private static Report shortReport(Row... rows) {
+        return new Report(1, "auto", 2, 10, 20, 0, 0, List.of(rows));
     }
 
     @Test
@@ -240,7 +360,7 @@ class LagCommandsTest {
     }
 
     private static List<ClickEvent> findingClicks(boolean admin) {
-        return LagCommands.render(report(PIPE), "top", admin, OWNED).get(1).toFlatList().stream()
+        return LagCommands.render(report(PIPE), "top", admin, OWNED).get(2).toFlatList().stream()
                 .map(part -> part.getStyle().getClickEvent()).filter(Objects::nonNull).toList();
     }
 
@@ -286,12 +406,18 @@ class LagCommandsTest {
         assertEquals(expected.size(), ranked.size(), ranked.toString());
         for (int i = 0; i < expected.size(); i++) {
             Diagnostics.Finding finding = expected.get(i);
-            assertTrue(ranked.get(i).startsWith(String.format(Locale.ROOT, "#%d %.1f µs (%.1f%%) %s", i + 1,
-                    finding.impactUs(), finding.percentOfTick(), finding.title())), ranked.get(i));
-            assertTrue(ranked.get(i).contains(finding.location()), ranked.get(i));
+            boolean millis = finding.impactUs() >= 1_000;
+            assertTrue(ranked.get(i).startsWith(String.format(Locale.ROOT, "#%d %.1f %s (%.1f%%) %s", i + 1,
+                    millis ? finding.impactUs() / 1000.0 : finding.impactUs(), millis ? "ms/t" : "µs/t",
+                    finding.percentOfTick(), finding.title())), ranked.get(i));
+            assertTrue(ranked.get(i).contains(" @ " + finding.location()), ranked.get(i));
         }
-        assertEquals(expected.stream().map(Diagnostics.Finding::fix).filter(fix -> !fix.isEmpty())
-                .map(fix -> "  Fix: " + fix).toList(), texts.stream().filter(text -> text.startsWith("  Fix: ")).toList());
+        List<String> fixes = expected.stream().map(finding -> Diagnostics.withoutRescan(finding.fix())).toList();
+        assertEquals(IntStream.range(0, fixes.size()).filter(i -> !fixes.get(i).isEmpty()).mapToObj(i -> "  Fix: "
+                + (fixes.indexOf(fixes.get(i)) < i ? "same as #" + (fixes.indexOf(fixes.get(i)) + 1) : fixes.get(i)))
+                .toList(), texts.stream().filter(text -> text.startsWith("  Fix: ")).toList());
+        assertEquals(expected.stream().anyMatch(finding -> finding.fix().startsWith(Diagnostics.WARM_RESCAN)) ? 1 : 0,
+                texts.stream().filter(text -> text.contains(Diagnostics.WARM_RESCAN)).count(), texts.toString());
     }
 
     @Test
@@ -300,7 +426,7 @@ class LagCommandsTest {
 
         String text = text(LagCommands.render(report, "chunks", false, OWNED));
 
-        assertTrue(text.contains("50.0 µs " + DIM + " chunk 0 0, 1 source, heaviest Hopper"), text);
+        assertTrue(text.contains("50.0 µs/t " + DIM + " chunk 0 0, 1 source, heaviest Hopper"), text);
         assertFalse(text.contains("Secret"));
     }
 
@@ -335,7 +461,9 @@ class LagCommandsTest {
 
     @Test
     void emptyAndUnknownViews() {
-        assertTrue(text(LagCommands.render(report(), "top", true, OWNED)).contains("Nothing measured"));
+        assertTrue(text(LagCommands.render(report(), "top", true, OWNED)).endsWith("\nNothing measured here."));
+        assertTrue(text(LagCommands.render(report(), "top", false, OWNED)).contains("\nNothing measured in your claims. /lagwatch scan"));
+        assertTrue(text(LagCommands.render(report(), "ae2", false, OWNED)).contains("\nNo AE2 sources measured in your claims."));
         assertThrows(IllegalArgumentException.class, () -> LagCommands.render(report(), "nope", true, OWNED));
     }
 

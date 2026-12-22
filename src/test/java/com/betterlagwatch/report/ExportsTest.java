@@ -234,7 +234,7 @@ class ExportsTest {
         assertEquals(List.of(2), indices(diagnostic(json, "1 Pipez pipe ")));
         assertEquals(List.of(0, 2, 3), indices(diagnostic(json, "Mod total: Pipez")));
         assertEquals(List.of(1), indices(diagnostic(json, "About 1 entity")));
-        assertEquals(List.of(5), indices(diagnostic(json, "Costly SFM manager")));
+        assertEquals(List.of(5), indices(diagnostic(json, "SFM manager at ")));
     }
 
     @Test
@@ -258,7 +258,7 @@ class ExportsTest {
         JsonObject json = json(report("world", List.of(
                 at(0, "block", "sfm:manager", 400.0, "Manager"), at(1, "ae2_node", "ae2:import_bus", 300.0, "Bus"))));
 
-        JsonObject manager = diagnostic(json, "Costly SFM manager");
+        JsonObject manager = diagnostic(json, "SFM manager at ");
         assertEquals("This manager's program takes 400 µs/t. Manager why.", manager.get("why").getAsString());
         assertEquals("Manager fix.", manager.get("fix").getAsString());
         JsonObject bus = diagnostic(json, "ae2:import_bus");
@@ -287,20 +287,22 @@ class ExportsTest {
     @Test
     void costlyPotInAShortScanIsAPossibleWarmUpAndNotBlamedOnItsState() {
         JsonObject finding = pots(2, 777_700.0, "Blocked");
-        String why = finding.get("why").getAsString();
 
-        assertTrue(why.contains("only 2 ticks, so this can be a one-time soil and crop recipe cache warm-up"), why);
-        assertTrue(why.contains("Observed separately, not shown to cause this time: botanypots:botany_pot at 0 64 0"), why);
-        assertTrue(why.contains("Blocked why."), why);
+        assertEquals("One botanypots:botany_pot at 0 64 0 in minecraft:overworld takes 777700 µs/t, 99.9% of this total. The other source takes"
+                + " 600 µs/t. Observed when the scan ended, not proof of the cause: Blocked why. May overlap other findings; do not add them up.",
+                finding.get("why").getAsString());
         String fix = finding.get("fix").getAsString();
         assertTrue(fix.startsWith("Before you change anything, rescan for at least 200 ticks"), fix);
-        assertTrue(fix.contains("If it stays this costly: At 0 64 0 in minecraft:overworld: Blocked fix."), fix);
-        assertFalse(pots(5, 100_000.0, null).get("why").getAsString().contains("Observed separately"));
+        assertTrue(fix.contains("If it stays this costly: For the most expensive botanypots:botany_pot: Blocked fix. In general: "), fix);
+
+        String uninspected = pots(5, 100_000.0, null).get("why").getAsString();
+        assertTrue(uninspected.contains("only 5 ticks, so this can be a one-time soil and crop recipe cache warm-up"), uninspected);
+        assertFalse(uninspected.contains("Observed"), uninspected);
     }
 
     @Test
     void sfmAdviceAlsoSpreadsTheTriggers() {
-        String fix = diagnostic(json(report("world", List.of(at(0, "block", "sfm:manager", 400.0, null)))), "Costly SFM manager")
+        String fix = diagnostic(json(report("world", List.of(at(0, "block", "sfm:manager", 400.0, null)))), "SFM manager at ")
                 .get("fix").getAsString();
         assertTrue(fix.contains("EVERY 100 TICKS") && fix.contains("EVERY 100 GLOBAL PLUS 5 TICKS"), fix);
     }
@@ -310,21 +312,24 @@ class ExportsTest {
         JsonObject json = json(new Report(0L, "auto", 2, 2000.0, 0.5, 0L, 0L, List.of(
                 at(0, "block", "sfm:manager", 44_379.0, "Labels"), at(1, "block", "sfm:manager", 300.0, null))));
 
-        for (String title : List.of("Costly SFM manager", "Mod total: Super Factory Manager")) {
+        for (String title : List.of("SFM manager at ", "Mod total: Super Factory Manager")) {
             JsonObject finding = diagnostic(json, title);
             String why = finding.get("why").getAsString();
             assertTrue(why.contains("one-time program compilation after the manager was loaded"), why);
-            assertTrue(why.indexOf("not shown to cause this time") < why.indexOf("Labels why."), why);
+            assertTrue(why.indexOf("not proof of the cause") < why.indexOf("Labels why."), why);
             assertTrue(finding.get("fix").getAsString().startsWith("Before you change anything, rescan for at least 200 ticks"));
         }
     }
 
     @Test
     void longScansAndCheaperPotsAreNotCalledWarmUp() {
-        for (JsonObject finding : List.of(pots(6, 777_700.0, "Blocked"), pots(2, 99_999.0, "Blocked"))) {
-            assertFalse(finding.get("why").getAsString().contains("warm-up"));
-            assertTrue(finding.get("fix").getAsString().startsWith("At 0 64 0 in minecraft:overworld: Blocked fix. In general: "));
-        }
+        JsonObject longScan = pots(6, 777_700.0, "Blocked");
+        assertFalse(longScan.get("why").getAsString().contains("This scan covers only"));
+        assertTrue(longScan.get("fix").getAsString().startsWith("For the most expensive botanypots:botany_pot: Blocked fix. In general: "));
+
+        JsonObject cheaper = pots(2, 99_999.0, null);
+        assertFalse(cheaper.get("why").getAsString().contains("warm-up"));
+        assertTrue(cheaper.get("fix").getAsString().startsWith("Before you change anything, rescan for at least 200 ticks"));
     }
 
     private static Row tinyGrid(int i, String owner, String dim, int nodes, double micros) {
@@ -372,6 +377,7 @@ class ExportsTest {
 
         assertTrue(fix.startsWith("Before you change anything, rescan for at least 200 ticks"), fix);
         assertTrue(fix.contains("If it stays this costly: Remove idle growth accelerators first."), fix);
+        assertTrue(Diagnostics.withoutRescan(fix).startsWith("Remove idle growth accelerators first."), fix);
     }
 
     @Test
@@ -392,6 +398,7 @@ class ExportsTest {
         assertTrue(why.contains("covers only 2 ticks"), why);
         assertTrue(why.contains("not shown to cause this time: Network why."), why);
         assertTrue(finding.get("fix").getAsString().endsWith("If it stays this costly: Network fix."));
+        assertEquals("Network fix.", Diagnostics.withoutRescan(finding.get("fix").getAsString()));
     }
 
     @Test
@@ -400,8 +407,9 @@ class ExportsTest {
                 at(1, "block", "pipez:item_pipe", 800.0, "Second"), at(2, "block", "pipez:item_pipe", 700.0, "Third")))), "3 Pipez pipes");
 
         assertEquals("Together they take 2400 µs/t; the most expensive one takes 900 µs/t. "
-                + "pipez:item_pipe at 1 64 0 in minecraft:overworld (800 µs/t): Second why.", finding.get("why").getAsString());
-        assertTrue(finding.get("fix").getAsString().startsWith("At 1 64 0 in minecraft:overworld: Second fix. In general: Use fewer extracting sides"));
+                + "pipez:item_pipe at 1 64 0 in minecraft:overworld (800 µs/t, 33.3% of this total): Second why.", finding.get("why").getAsString());
+        assertTrue(finding.get("fix").getAsString().startsWith("Use fewer extracting sides"));
+        assertTrue(finding.get("fix").getAsString().endsWith(" For the pipez:item_pipe at 1 64 0 in minecraft:overworld (33.3% of this total): Second fix."));
         assertEquals(List.of(0, 1, 2), indices(finding));
     }
 
@@ -442,13 +450,16 @@ class ExportsTest {
 
         List<Diagnostics.Finding> findings = Diagnostics.findings(report);
         assertFalse(findings.isEmpty());
-        assertTrue(markdown.contains("## Diagnostics\n\n### 1. " + findings.get(0).title() + "\n\n- Impact: "));
+        assertTrue(findings.size() <= Exports.DETAILED_FINDINGS);
+        assertTrue(markdown.contains("## What to fix first (" + findings.size() + " of " + findings.size() + ")\n\n### 1. "
+                + findings.get(0).title() + "\n\n- What: "));
         int previous = -1;
         for (int i = 0; i < findings.size(); i++) {
             Diagnostics.Finding finding = findings.get(i);
             int start = markdown.indexOf("### " + (i + 1) + ". " + finding.title() + "\n");
             assertTrue(start > previous, finding.title());
-            assertTrue(markdown.indexOf("- Why: " + finding.why() + "\n- Fix: " + finding.fix() + "\n", start) > start, finding.title());
+            assertTrue(markdown.indexOf("- Why: " + finding.why().replace(Diagnostics.OVERLAP, "") + "\n- Evidence: ", start) > start, finding.title());
+            assertTrue(markdown.indexOf("- What to change: " + finding.fix() + "\n", start) > start, finding.title());
             assertFalse(finding.tp().isEmpty());
             assertTrue(markdown.indexOf("- TP: `" + finding.tp() + "`\n", start) > start, finding.tp());
             previous = start;
@@ -457,6 +468,28 @@ class ExportsTest {
         assertTrue(markdown.contains("| ME Network (42 nodes), pivot: " + PIVOT + " | Alex | minecraft:overworld | 1 64 1 | 1000.00 | 42 | 7 | unknown "
                 + "| CraftingService: 300.00, StorageService: 120.46 |"));
         assertTrue(markdown.contains("| 2 64 1 | down | minecraft:chest | 200.00 |"));
+    }
+
+    @Test
+    void markdownSummarisesAShortScanAndTabulatesLowerFindings() {
+        List<Row> rows = IntStream.range(0, 7).mapToObj(i -> at(i, "block", "sfm:manager", 1000.0 - i, i == 0 ? "Labels" : null)).toList();
+        Report report = new Report(0L, "auto", 2, 2061.03, 0.5, 0L, 0L, rows,
+                List.of(new Report.Point(3646.25, 0.01, 376, 42_561), new Report.Point(475.81, 2.1, 233, 42_161)));
+        List<Diagnostics.Finding> findings = Diagnostics.findings(report);
+        String markdown = Exports.markdown(report, Breakdown.of(report), "Test server");
+
+        assertTrue(markdown.startsWith("# Lag report: Test server\n\n## Summary\n\n- Speed: 2061.03 ms per tick on average, which is over the 50 ms limit"));
+        assertTrue(markdown.contains("- Warning: This scan is too short to show lasting costs. Its ticks took between 475.81 and 3646.25 ms."));
+        assertEquals(markdown.indexOf(Diagnostics.WARM_RESCAN), markdown.lastIndexOf(Diagnostics.WARM_RESCAN));
+        assertFalse(markdown.contains(Diagnostics.OVERLAP));
+        assertTrue(markdown.contains("## What to fix first (5 of 8)\n\n### 1. "));
+        assertTrue(markdown.contains("- Evidence: Timing, plus the state of 1 of 7 sources when the scan ended.\n"));
+        assertTrue(markdown.contains("- Evidence: Timing only. No block was inspected"));
+        assertFalse(markdown.contains("### 6. "));
+        assertTrue(markdown.contains("## Other findings (3 of 3)"));
+        assertTrue(markdown.contains("| 6 | " + findings.get(5).title() + " | "));
+        assertTrue(markdown.contains("## Server-wide warnings\n\n### 42561 loaded chunks (cost not measured)\n\n- Why: "));
+        assertEquals(9, json(report).getAsJsonArray("diagnostics").size());
     }
 
     @Test
@@ -475,7 +508,10 @@ class ExportsTest {
         Report report = report("world", List.of());
         String markdown = Exports.markdown(report, Breakdown.of(report), "Test server");
 
-        assertTrue(markdown.contains("## Diagnostics\n\nNone\n"));
+        assertTrue(markdown.contains("## What to fix first (0 of 0)\n\nNone\n"));
+        assertFalse(markdown.contains("## Other findings"));
+        assertFalse(markdown.contains("## Server-wide warnings"));
+        assertFalse(markdown.contains("- Warning: "));
         assertFalse(markdown.contains("## Timeline"));
         assertFalse(markdown.contains("## Grid stats"));
     }

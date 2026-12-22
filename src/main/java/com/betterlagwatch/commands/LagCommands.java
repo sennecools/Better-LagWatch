@@ -44,10 +44,12 @@ import static net.minecraft.commands.Commands.literal;
 public final class LagCommands {
     static final int MAX_LISTED = 10;
     static final int MAX_FINDINGS = 5;
+    static final double MIN_LISTED_MICROS = 10.0;
     static final int ADMIN_LEVEL = 2;
     private static final int DEFAULT_SECONDS = 8;
     private static final int MAX_SECONDS = 120;
     static final String GRID = "ae2_grid";
+    private static final String GRID_LABEL = "[AE2 Grid]";
 
     private LagCommands() {
     }
@@ -91,34 +93,61 @@ public final class LagCommands {
 
     static List<Component> render(Report report, String view, boolean admin, Predicate<Spot> owned) {
         List<Component> lines = new ArrayList<>();
-        lines.add(Component.literal(String.format(Locale.ROOT, "Lag %s (%s, %d ticks): %.2f ms/tick, %.1f TPS",
+        lines.add(Component.literal(String.format(Locale.ROOT, "Lag %s (%s, %d ticks): %.2f ms/tick, %.2f TPS",
                 view, report.scope(), report.ticks(), report.mspt(), report.tps())).withStyle(ChatFormatting.GOLD));
         List<Row> rows = visible(report.rows(), admin, owned).toList();
         switch (view) {
             case "top" -> {
                 List<Diagnostics.Finding> findings = findings(report, rows, admin);
-                lines.addAll(ranked(findings.stream(), rows, admin));
-                findings.stream().filter(finding -> !measured(finding)).forEach(finding -> {
+                List<Diagnostics.Finding> server = findings.stream().filter(finding -> !measured(finding)).toList();
+                lines.addAll(ranked(findings.stream(), server, rows, admin));
+                server.forEach(finding -> {
                     lines.add(Component.literal("Server: ").withStyle(ChatFormatting.GOLD).append(title(finding)));
                     lines.addAll(fix(finding));
                 });
-                rows.stream().limit(MAX_LISTED).forEach(row -> lines.add(line(row, report.mspt(), admin)));
+                lines.addAll(sources("Most expensive sources:", rows, report, admin, false));
             }
             case "ae2" -> {
-                lines.addAll(ranked(findings(report, rows, admin).stream().filter(Diagnostics.Finding::ae2), rows, admin));
-                rows.stream().filter(row -> row.kind().startsWith("ae2_")).limit(MAX_LISTED).forEach(row -> {
-                    lines.add(line(row, report.mspt(), admin));
-                    if (row.grid() != null) {
-                        lines.addAll(details(row.grid()));
-                    }
-                });
+                lines.addAll(ranked(findings(report, rows, admin).stream().filter(Diagnostics.Finding::ae2), List.of(), rows, admin));
+                lines.addAll(sources("Most expensive AE2 sources:", rows.stream().filter(LagCommands::ae2).toList(),
+                        report, admin, true));
             }
             case "chunks" -> chunks(rows.stream()).stream().limit(MAX_LISTED)
                     .forEach(chunk -> lines.add(line(chunk, admin)));
             default -> throw new IllegalArgumentException("Unknown view: " + view);
         }
         if (lines.size() == 1) {
-            lines.add(gray("Nothing measured here."));
+            lines.add(gray((view.equals("ae2") ? "No AE2 sources measured " : "Nothing measured ")
+                    + (admin ? "here." : "in your claims. /lagwatch scan only covers land claimed by you or your team.")));
+        }
+        if (view.equals("ae2") && !admin) {
+            lines.add(gray("Whole ME networks are only shown to admins, because a network can span several claims."));
+        }
+        return lines;
+    }
+
+    // Blocks such as quantum rings tick outside the grid, but the AE2 findings do count them.
+    private static boolean ae2(Row row) {
+        return row.kind().startsWith("ae2_") || row.mod().equals("ae2");
+    }
+
+    // Report rows are sorted, so the listed ones are a prefix and the first one left out is the most expensive.
+    private static List<Component> sources(String title, List<Row> rows, Report report, boolean admin, boolean gridDetails) {
+        List<Row> listed = rows.stream().limit(MAX_LISTED).takeWhile(row -> row.micros() >= MIN_LISTED_MICROS).toList();
+        List<Component> lines = new ArrayList<>();
+        if (!listed.isEmpty()) {
+            lines.add(heading(title));
+        }
+        listed.forEach(row -> {
+            lines.add(line(row, report, admin));
+            if (gridDetails && row.grid() != null) {
+                lines.addAll(details(row.grid()));
+            }
+        });
+        int hidden = rows.size() - listed.size();
+        if (hidden > 0) {
+            lines.add(gray("Not shown: " + hidden + (hidden == 1 ? " smaller source, " : " smaller sources, at most ")
+                    + cost(rows.get(listed.size()).micros()) + (hidden == 1 ? "." : " each.")));
         }
         return lines;
     }
@@ -133,24 +162,50 @@ public final class LagCommands {
         return finding.impactUs() > 0;
     }
 
-    private static List<Component> ranked(Stream<Diagnostics.Finding> findings, List<Row> visible, boolean admin) {
+    private static List<Component> ranked(Stream<Diagnostics.Finding> findings, List<Diagnostics.Finding> server,
+            List<Row> visible, boolean admin) {
         List<Diagnostics.Finding> top = findings.filter(LagCommands::measured).limit(MAX_FINDINGS).toList();
         List<Component> lines = new ArrayList<>();
+        if (Stream.concat(top.stream(), server.stream()).anyMatch(finding -> finding.fix().startsWith(Diagnostics.WARM_RESCAN))) {
+            lines.add(Component.literal(Diagnostics.WARM_RESCAN).withStyle(ChatFormatting.YELLOW));
+        }
+        if (!top.isEmpty()) {
+            lines.add(heading("Likely problems (hover for the reason; they can overlap, so do not add them up):"));
+        }
+        Map<String, Integer> fixes = new LinkedHashMap<>();
         for (int i = 0; i < top.size(); i++) {
-            lines.add(line(i + 1, top.get(i), visible, admin));
-            lines.addAll(fix(top.get(i)));
+            int rank = i + 1;
+            lines.add(line(rank, top.get(i), visible, admin));
+            Integer same = fixes.putIfAbsent(advice(top.get(i)), rank);
+            lines.addAll(same == null || advice(top.get(i)).isEmpty() ? fix(top.get(i)) : List.of(gray("  Fix: same as #" + same)));
         }
         return lines;
     }
 
     private static List<Component> fix(Diagnostics.Finding finding) {
-        return finding.fix().isEmpty() ? List.of() : List.of(gray("  Fix: " + finding.fix()));
+        return advice(finding).isEmpty() ? List.of() : List.of(gray("  Fix: " + advice(finding)));
+    }
+
+    private static String advice(Diagnostics.Finding finding) {
+        return Diagnostics.withoutRescan(finding.fix());
+    }
+
+    // AE2 device findings name the block they face in both the title and the location.
+    private static String location(Diagnostics.Finding finding) {
+        int arrow = finding.title().indexOf(" -> ");
+        String target = arrow < 0 ? "" : finding.title().substring(arrow);
+        return finding.location().endsWith(target)
+                ? finding.location().substring(0, finding.location().length() - target.length()) : finding.location();
     }
 
     private static Component title(Diagnostics.Finding finding) {
         String details = Stream.of(finding.why(), labelled("Owner: ", finding.owner()))
                 .filter(part -> !part.isEmpty()).collect(Collectors.joining("\n"));
-        return Component.literal(finding.title() + labelled(" @ ", finding.location())).withStyle(style -> {
+        String place = location(finding);
+        int dimension = place.indexOf(" in ");
+        String suffix = dimension > 0 && finding.title().endsWith(" at " + place.substring(0, dimension))
+                ? place.substring(dimension) : labelled(" @ ", place);
+        return Component.literal(finding.title() + suffix).withStyle(style -> {
             Style white = style.withColor(ChatFormatting.WHITE);
             return details.isEmpty() ? white
                     : white.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(details)));
@@ -158,8 +213,8 @@ public final class LagCommands {
     }
 
     private static Component line(int rank, Diagnostics.Finding finding, List<Row> visible, boolean admin) {
-        MutableComponent text = Component.literal(String.format(Locale.ROOT, "#%d %.1f µs (%.1f%%) ",
-                rank, finding.impactUs(), finding.percentOfTick())).withStyle(ChatFormatting.RED);
+        MutableComponent text = Component.literal(String.format(Locale.ROOT, "#%d %s (%s) ",
+                rank, cost(finding.impactUs()), percent(finding.percentOfTick()))).withStyle(ChatFormatting.RED);
         text.append(title(finding));
         if (finding.tp().isEmpty()) {
             return text;
@@ -199,16 +254,19 @@ public final class LagCommands {
                 .findFirst();
     }
 
-    private static Component line(Row row, double mspt, boolean admin) {
-        String details = row.kind() + " from " + row.mod() + "\nSide: " + row.side() + "\nCalls: " + row.calls()
-                + "\nOwner: " + Objects.requireNonNullElse(row.owner(), "none");
-        MutableComponent text = Component.literal(String.format(Locale.ROOT, "%.1f µs (%.1f%%) ",
-                row.micros(), row.percent(mspt))).withStyle(ChatFormatting.YELLOW);
+    private static Component line(Row row, Report report, boolean admin) {
+        String owner = Objects.requireNonNullElse(row.owner(), "");
+        String details = row.kind() + " from " + row.mod() + (row.side().isEmpty() ? "" : "\nSide: " + row.side())
+                + "\nCalls: " + row.calls() + " in " + report.ticks() + (report.ticks() == 1 ? " tick" : " ticks")
+                + "\nOwner: " + (owner.isEmpty() ? "none known" : owner);
+        MutableComponent text = Component.literal(cost(row.micros()) + " (" + percent(row.percent(report.mspt())) + ") ")
+                .withStyle(ChatFormatting.YELLOW);
         text.append(Component.literal(row.displayName() + " @ " + place(row.spot())).withStyle(style -> style
                 .withColor(ChatFormatting.WHITE)
                 .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(details)))));
         if (row.kind().equals(GRID)) {
-            text.append(gray(" pivot " + row.name()));
+            String pivot = row.name().replace(GRID_LABEL, "").strip();
+            text.append(gray(" pivot " + (pivot.isEmpty() ? "cable" : pivot)));
         }
         return buttons(text, row, admin);
     }
@@ -221,8 +279,7 @@ public final class LagCommands {
             lines.add(gray(grid.services().entrySet().stream()
                     .sorted(Map.Entry.<String, Double>comparingByValue().reversed()
                             .thenComparing(Map.Entry.comparingByKey()))
-                    .map(service -> service.getKey() + " " + (service.getValue() < 0 ? "unknown"
-                            : String.format(Locale.ROOT, "%.1f µs/t", service.getValue())))
+                    .map(service -> service.getKey() + " " + (service.getValue() < 0 ? "unknown" : cost(service.getValue())))
                     .collect(Collectors.joining(", ", "  Services: ", ""))));
         }
         return lines;
@@ -232,12 +289,26 @@ public final class LagCommands {
         return count < 0 ? "unknown" : Integer.toString(count);
     }
 
+    private static String cost(double micros) {
+        // Decided on the rounded value, so 999.96 does not become "1000.0 µs/t".
+        return micros < 999.95 ? String.format(Locale.ROOT, "%.1f µs/t", micros)
+                : String.format(Locale.ROOT, "%.1f ms/t", micros / 1000.0);
+    }
+
+    private static String percent(double percent) {
+        return percent > 0 && percent < 0.05 ? "<0.1%" : String.format(Locale.ROOT, "%.1f%%", percent);
+    }
+
+    private static Component heading(String text) {
+        return Component.literal(text).withStyle(ChatFormatting.GOLD);
+    }
+
     private static Component gray(String text) {
         return Component.literal(text).withStyle(ChatFormatting.GRAY);
     }
 
     private static Component line(ChunkLoad chunk, boolean admin) {
-        MutableComponent text = Component.literal(String.format(Locale.ROOT, "%.1f µs ", chunk.micros()))
+        MutableComponent text = Component.literal(cost(chunk.micros()) + " ")
                 .withStyle(ChatFormatting.YELLOW);
         text.append(Component.literal(chunk.dim() + " chunk " + chunk.x() + " " + chunk.z() + ", " + chunk.sources()
                 + (chunk.sources() == 1 ? " source" : " sources") + ", heaviest " + chunk.heaviest().name())

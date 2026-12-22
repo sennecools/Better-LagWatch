@@ -76,7 +76,7 @@ class DiagnosticsTest {
     void costlySfmManagerIsReportedOnceWithItsMetadata(String name) {
         Finding finding = only(findings(block(4, 5, name, 5000.0)));
 
-        assertEquals("Costly SFM manager", finding.title());
+        assertEquals("SFM manager at 4 64 5", finding.title());
         assertEquals(5000.0, finding.impactUs());
         assertEquals(10.0, finding.percentOfTick(), 1e-9);
         assertEquals("Alex", finding.owner());
@@ -127,15 +127,23 @@ class DiagnosticsTest {
         assertEquals("Alex", finding.owner());
         assertEquals("201 64 0 in " + DIM, finding.location());
         assertContains(finding.why(), "4 × botanypots:botany_pot (2250 µs/t)", "Alex (1350 µs/t)", "chunk 12 0 (850 µs/t)");
-        assertFalse(finding.why().contains("check that one first"), finding.why());
+        assertFalse(finding.why().startsWith("One "), finding.why());
+        assertFalse(finding.fix().startsWith("Check the "), finding.fix());
         assertContains(finding.fix(), "pots");
         assertFalse(finding.ae2());
     }
 
     @Test
-    void aSingleDominantSourceIsCalledOut() {
-        assertContains(only(findings(block(0, 0, "botanypots:botany_pot", 9900.0), block(90, 0, "botanypots:botany_pot", 100.0))).why(),
-                "A single source takes 9900 µs/t (99% of this total)");
+    void aSingleDominantSourceIsNamedAndLocated() {
+        Finding finding = only(findings(
+                row(0, 0, "block", "botanypots:botany_pot", "Blair", 5000.0, TICKS),
+                row(90, 0, "block", "botanypots:botany_pot", "Alex", 2600.0, TICKS),
+                row(91, 0, "block", "botanypots:botany_pot", "Alex", 2400.0, TICKS)));
+
+        assertTrue(finding.why().startsWith("One botanypots:botany_pot at 0 64 0 in " + DIM + " takes 5000 µs/t, 50.0% of this total. The other 2 sources take 5000 µs/t together."), finding.why());
+        assertTrue(finding.fix().startsWith("Check the most expensive botanypots:botany_pot first. "), finding.fix());
+        assertEquals("0 64 0 in " + DIM, finding.location());
+        assertEquals("Blair", finding.owner());
     }
 
     @Test
@@ -143,7 +151,7 @@ class DiagnosticsTest {
         Finding finding = only(findings(row(0, 0, "block", "create:saw", "", 900.0, TICKS)));
 
         assertEquals("", finding.owner());
-        assertContains(finding.why(), "Top owner: none known");
+        assertContains(finding.why(), "The largest share has no known owner");
     }
 
     @Test
@@ -154,7 +162,7 @@ class DiagnosticsTest {
                 row(2, 0, "block", "create:saw", "Alex", 700.0, TICKS)));
         Finding manager = only(findings(row(0, 0, "block", "sfm:manager", null, 200.0, TICKS)));
 
-        assertContains(total.why(), "Top owner: none known (1100 µs/t)");
+        assertContains(total.why(), "The largest share has no known owner (1100 µs/t)");
         assertEquals("", manager.owner());
     }
 
@@ -185,6 +193,40 @@ class DiagnosticsTest {
     }
 
     @Test
+    void ae2TotalAdviceNeedsNoNetworkFindings() {
+        Finding total = findings(row(0, 0, "ae2_node", "ae2:import_bus", "Alex", 900.0, TICKS)).stream()
+                .filter(finding -> finding.title().startsWith("Mod total: ")).findFirst().orElseThrow();
+
+        assertContains(total.fix(), "Remove idle buses", "Connect or remove isolated devices");
+        assertFalse(total.fix().contains("findings"), total.fix());
+    }
+
+    @Test
+    void ae2TotalLeadsWithIsolatedDevicesWhenTinyNetworksCostMost() {
+        GridStats lone = new GridStats(1, 0, 0, Map.of());
+        Row tiny = new Row(new Spot(DIM, 7, 70, -9), "ae2_grid", "[AE2 Grid]", "ae2", "", "Alex", 2500.0, 400, lone);
+        Row other = new Row(new Spot(DIM, 90, 70, -9), "ae2_grid", "[AE2 Grid]", "ae2", "", "Alex", 2500.0, 400, lone);
+        Row bus = new Row(new Spot(DIM, 0, 64, 0), "ae2_node", "ae2:storage_bus", "ae2", "", "Alex", 700.0, TICKS, null,
+                new Row.Inspection("Bus why.", "Bus fix."));
+        Finding total = titled(findings(tiny, other, bus), "Mod total: ");
+
+        assertTrue(total.fix().startsWith("Connect or remove isolated devices first; "), total.fix());
+        assertTrue(total.fix().endsWith(" For the ae2:storage_bus at 0 64 0 in " + DIM + " (14.0% of this total): Bus fix."), total.fix());
+        assertContains(total.why(), "ae2:storage_bus at 0 64 0 in " + DIM + " (700 µs/t, 14.0% of this total): Bus why.");
+        assertTrue(titled(findings(grid(7, 2500.0, Map.of()), grid(90, 2500.0, Map.of()), bus), "Mod total: ").fix().startsWith("Remove idle buses"));
+    }
+
+    @Test
+    void rescanAdviceCanBeSplitOff() {
+        assertEquals("Fix it.", Diagnostics.withoutRescan("Fix it."));
+        assertEquals("", Diagnostics.withoutRescan(Diagnostics.WARM_RESCAN));
+        String fix = Diagnostics.findings(new Report(0L, "auto", 2, 50.0, 20.0, 0L, 0L,
+                List.of(row(0, 0, "block", "create:saw", "Alex", 900.0, 2)))).getFirst().fix();
+        assertTrue(fix.startsWith(Diagnostics.WARM_RESCAN), fix);
+        assertTrue(Diagnostics.withoutRescan(fix).startsWith("Stop idle machines"), fix);
+    }
+
+    @Test
     void ae2TotalCountsNestedDeviceTimeOnce() {
         Row node = row(7, -9, "ae2_node", "ae2:import_bus", "Alex", 1000.0, 40);
         List<Finding> findings = findings(grid(7, 4000.0, Map.of("TickManagerService", 1500.0)), grid(90, 2000.0, Map.of()), node);
@@ -193,7 +235,8 @@ class DiagnosticsTest {
         assertEquals("Mod total: Applied Energistics 2, 3 sources", total.title());
         assertEquals(6000.0, total.impactUs(), 1e-6);
         assertTrue(total.ae2());
-        assertContains(total.why(), "2 × ME Network (5000 µs/t)", "do not add them up");
+        assertContains(total.why(), "One ME Network at 7 70 -9 in " + DIM + " takes 3333 µs/t, 55.6% of this total. The other 2 sources take 2667 µs/t together.",
+                "do not add them up");
         assertEquals("7 70 -9 in " + DIM, total.location());
         assertTrue(findings.stream().allMatch(Finding::ae2));
     }
@@ -278,7 +321,7 @@ class DiagnosticsTest {
         assertEquals(findings.stream().sorted(Comparator.comparingDouble(Finding::impactUs).reversed()).toList(), findings);
         assertEquals(List.of(5000.0, 900.0, 800.0, 700.0, 600.0, 200.0), findings.stream().map(Finding::impactUs).toList());
         assertEquals(2, findings.stream().filter(Finding::ae2).count());
-        assertTrue(Stream.of("Costly SFM manager", "1 Pipez pipe", "About 1 entity").allMatch(
+        assertTrue(Stream.of("SFM manager at 0 64 0", "1 Pipez pipe", "About 1 entity").allMatch(
                 start -> findings.stream().anyMatch(finding -> finding.title().startsWith(start))));
     }
 }

@@ -26,12 +26,16 @@ public final class Diagnostics {
     static final int MANY_CHUNKS = 5_000;
     static final int SHORT_SCAN_TICKS = 5;
     static final int WARM_SCAN_TICKS = 200;
-    static final String WARM_RESCAN =
+    static final String OVERLAP = " May overlap other findings; do not add them up.";
+    private static final String STILL_COSTLY = " If it stays this costly: ";
+    public static final String WARM_RESCAN =
             "Before you change anything, rescan for at least 200 ticks a while after the server start or reload.";
     static final double WARM_UP_MICROS = 100_000.0;
 
     private static final double DOMINANT_SHARE = 0.5;
     private static final String AE2 = "ae2";
+    private static final String ISOLATED =
+            "each one, such as a lone growth accelerator, forms its own network that AE2 ticks separately.";
     private static final String VANILLA = "minecraft";
     private static final String BOTANY_POTS = "botanypots";
     private static final String SFM = "sfm";
@@ -87,7 +91,7 @@ public final class Diagnostics {
     private static void addManagers(Report report, List<Finding> findings, List<List<Row>> reported) {
         for (Row row : report.rows()) {
             if (SFM_MANAGERS.contains(row.name()) && row.micros() >= COSTLY_MICROS) {
-                findings.add(finding(report, "Costly SFM manager", row.micros(), row,
+                findings.add(finding(report, "SFM manager at " + position(row), row.micros(), row,
                         advice(report, List.of(row), Row::micros, "This manager's program takes " + cost(row.micros()) + ".", SFM_FIX),
                         false, List.of(row)));
                 reported.add(List.of(row));
@@ -101,7 +105,7 @@ public final class Diagnostics {
             if (micros >= COSTLY_MICROS) {
                 Row hottest = hottest(pipes, Row::micros);
                 findings.add(finding(report, count(pipes.size(), "Pipez pipe", "Pipez pipes") + " in one chunk", micros, hottest,
-                        advice(pipes, Row::micros, "Together they take " + cost(micros) + "; the most expensive one takes "
+                        advice(report, pipes, Row::micros, "Together they take " + cost(micros) + "; the most expensive one takes "
                                 + cost(hottest.micros()) + ".", PIPEZ_FIX), false, pipes));
                 reported.add(pipes);
             }
@@ -119,7 +123,7 @@ public final class Diagnostics {
                 findings.add(finding(report,
                         (count > 0 ? "About " + count(count, "entity", "entities") : "Costly entities") + " in one chunk",
                         micros, hottest(entities, Row::micros),
-                        advice(entities, Row::micros, "Ticking them takes " + cost(micros) + ", mostly " + commonest(entities) + ".",
+                        advice(report, entities, Row::micros, "Ticking them takes " + cost(micros) + ", mostly " + commonest(entities) + ".",
                                 "Cull or spread out mobs and collect dropped items."), false, entities));
                 reported.add(entities);
             }
@@ -155,29 +159,35 @@ public final class Diagnostics {
         Map.Entry<String, List<Row>> block = heaviest(rows, Diagnostics::source, own);
         Map.Entry<String, List<Row>> owner = heaviest(rows, Diagnostics::owner, own);
         Map.Entry<Breakdown.Chunk, List<Row>> chunk = heaviest(owner.getValue(), Diagnostics::chunk, own);
-        String why = String.format(Locale.ROOT, "Top source: %d × %s (%s). Top owner: %s (%s), most in chunk %d %d (%s).",
+        String why = String.format(Locale.ROOT, "The most expensive type is %d × %s (%s). %s (%s), with the most in chunk %d %d (%s).",
                 block.getValue().size(), block.getKey(), cost(sum(block.getValue(), own)),
-                owner.getKey().isEmpty() ? "none known" : owner.getKey(), cost(sum(owner.getValue(), own)),
-                chunk.getKey().x(), chunk.getKey().z(), cost(sum(chunk.getValue(), own)));
-        double highest = own.applyAsDouble(hottest(rows, own));
-        if (rows.size() > 1 && highest >= micros * DOMINANT_SHARE) {
-            why += String.format(Locale.ROOT, " A single source takes %s (%.0f%% of this total), so check that one first.",
-                    cost(highest), highest / micros * 100.0);
+                owner.getKey().isEmpty() ? "The largest share has no known owner" : "The largest share belongs to " + owner.getKey(),
+                cost(sum(owner.getValue(), own)), chunk.getKey().x(), chunk.getKey().z(), cost(sum(chunk.getValue(), own)));
+        Row top = hottest(rows, own);
+        double highest = own.applyAsDouble(top);
+        boolean dominant = rows.size() > 1 && highest >= micros * DOMINANT_SHARE;
+        if (dominant) {
+            why = String.format(Locale.ROOT, "One %s at %s takes %s, %.1f%% of this total. The other %s %s",
+                    source(top), location(top), cost(highest), highest / micros * 100.0,
+                    rows.size() == 2 ? "source takes" : rows.size() - 1 + " sources take", cost(micros - highest)) + (rows.size() == 2 ? "." : " together.");
+            fix = top.inspection() == null ? "Check the most expensive " + source(top) + " first. " + fix : fix;
         }
         return Optional.of(finding(report, title + ", " + count(rows.size(), "source", "sources"), micros,
-                hottest(chunk.getValue(), own), advice(report, rows, own, why, fix),
+                dominant ? top : hottest(chunk.getValue(), own), advice(report, rows, own, why, fix),
                 rows.getFirst().mod().equals(AE2), rows));
     }
 
     private static Finding overlapping(Finding total) {
         return new Finding(total.title(), total.impactUs(), total.percentOfTick(), total.owner(), total.location(), total.tp(),
-                total.why() + " May overlap other findings; do not add them up.", total.fix(), total.ae2(), total.rows());
+                total.why() + OVERLAP, total.fix(), total.ae2(), total.rows());
     }
 
     private static String modFix(String mod, List<Row> rows, ToDoubleFunction<Row> own) {
         return switch (mod) {
-            case AE2 -> "Start with the most expensive ME network findings. Merge or remove small networks; "
-                    + "unconnected devices such as growth accelerators each form their own network.";
+            case AE2 -> sum(rows.stream().filter(Diagnostics::isolated).toList(), own) >= sum(rows, own) * DOMINANT_SHARE
+                    ? "Connect or remove isolated devices first; " + ISOLATED + " Then remove idle buses and other devices you do not use."
+                    : "Remove idle buses and other devices you do not use, starting with the most expensive. "
+                            + "Connect or remove isolated devices; " + ISOLATED;
             case BOTANY_POTS -> "Use fewer pots with better soil, give hopping pots room for their output and remove idle pots.";
             case "create" -> "Stop idle machines and contraptions with a clutch, and shorten belts and shaft networks.";
             case "mekanism" -> "Shorten cable and transporter networks, limit sorters and extracting sides, and remove idle machines.";
@@ -189,9 +199,13 @@ public final class Diagnostics {
                 String block = heaviest(rows, Diagnostics::source, own).getKey();
                 yield block.endsWith("growth_accelerator")
                         ? "Use fewer growth accelerators, and only next to crops that are harvested."
-                        : "Check the most expensive " + block + " first, then use fewer of them or switch off idle ones.";
+                        : "Use fewer " + block + " or switch off idle ones, starting with the most expensive.";
             }
         };
+    }
+
+    private static boolean isolated(Row row) {
+        return row.grid() != null && row.grid().nodes() >= 1 && row.grid().nodes() <= AeFindings.TINY_NODES;
     }
 
     private static String blockFix(String name) {
@@ -227,32 +241,41 @@ public final class Diagnostics {
         return new Finding(title, micros, percent, owner(at), location(at), at.tp(), advice.why(), advice.fix(), ae2, rows);
     }
 
-    // An inspection describes one source, so within a group it is tied to that source and the general advice stays.
-    private static Advice advice(List<Row> rows, ToDoubleFunction<Row> own, String why, String fix) {
+    // One slow tick, such as the first after a start or reload, dominates a scan that is too short to average it out.
+    private static Advice advice(Report report, List<Row> rows, ToDoubleFunction<Row> own, String why, String fix) {
+        boolean brief = shortScan(report);
+        String warmUp = brief ? warmUp(rows, own) : "";
+        String cause = warmUp.isEmpty() ? why : why + " This scan covers only " + count(report.ticks(), "tick", "ticks") + ", so this can be "
+                + warmUp + " instead of a lasting cost.";
+        Advice advice = observed(rows, own, cause, fix, brief ? " Observed when the scan ended, not proof of the cause: " : " ");
+        return brief ? new Advice(advice.why(), WARM_RESCAN + STILL_COSTLY + advice.fix()) : advice;
+    }
+
+    // An inspection describes one source, so in a group it only leads the advice when that source causes most of the cost.
+    private static Advice observed(List<Row> rows, ToDoubleFunction<Row> own, String why, String fix, String label) {
         List<Row> inspected = rows.stream().filter(row -> row.inspection() != null).toList();
         if (inspected.isEmpty()) {
             return new Advice(why, fix);
         }
-        Row offender = hottest(inspected, own);
-        Row.Inspection inspection = offender.inspection();
+        Row source = hottest(inspected, own);
+        Row.Inspection inspection = source.inspection();
         if (rows.size() == 1) {
-            return new Advice(why + " " + inspection.why(), inspection.fix());
+            return new Advice(why + label + inspection.why(), inspection.fix());
         }
-        return new Advice(why + " " + source(offender) + " at " + location(offender) + " (" + cost(own.applyAsDouble(offender)) + "): "
-                + inspection.why(), "At " + location(offender) + ": " + inspection.fix() + " In general: " + fix);
+        double share = own.applyAsDouble(source) / sum(rows, own);
+        if (share >= DOMINANT_SHARE) {
+            return new Advice(why + label + inspection.why(),
+                    "For the most expensive " + source(source) + ": " + inspection.fix() + " In general: " + fix);
+        }
+        String place = source(source) + " at " + location(source);
+        String part = share < 0.001 ? "under 0.1%" : String.format(Locale.ROOT, "%.1f%%", share * 100.0);
+        return new Advice(why + label + place + " (" + cost(own.applyAsDouble(source)) + ", " + part + " of this total): " + inspection.why(),
+                fix + " For the " + place + " (" + part + " of this total): " + inspection.fix());
     }
 
-    // Work done once after a start or reload dominates a scan that is too short to average it out.
-    private static Advice advice(Report report, List<Row> rows, ToDoubleFunction<Row> own, String why, String fix) {
-        String warmUp = shortScan(report) ? warmUp(rows, own) : "";
-        if (warmUp.isEmpty()) {
-            return advice(rows, own, why, fix);
-        }
-        Advice usual = advice(rows, own, "", fix);
-        String state = usual.why().isEmpty() ? "" : " Observed separately, not shown to cause this time:" + usual.why();
-        return new Advice(why + " This scan covers only " + count(report.ticks(), "tick", "ticks") + ", so this can be " + warmUp
-                + " instead of a lasting cost." + state,
-                WARM_RESCAN + " If it stays this costly: " + usual.fix());
+    /** The fix without its leading {@link #WARM_RESCAN}; empty when a rescan is the only advice. */
+    public static String withoutRescan(String fix) {
+        return fix.startsWith(WARM_RESCAN) ? fix.substring(WARM_RESCAN.length()).replaceFirst("^" + STILL_COSTLY, "") : fix;
     }
 
     static boolean shortScan(Report report) {
@@ -262,7 +285,8 @@ public final class Diagnostics {
     private static String warmUp(List<Row> rows, ToDoubleFunction<Row> own) {
         double highest = own.applyAsDouble(hottest(rows, own));
         return switch (rows.getFirst().mod()) {
-            case BOTANY_POTS -> highest >= WARM_UP_MICROS && highest >= sum(rows, own) * DOMINANT_SHARE
+            // The inspection of a costly pot already explains this warm-up.
+            case BOTANY_POTS -> hottest(rows, own).inspection() == null && highest >= WARM_UP_MICROS && highest >= sum(rows, own) * DOMINANT_SHARE
                     ? "a one-time soil and crop recipe cache warm-up" : "";
             case SFM -> "one-time program compilation after the manager was loaded";
             default -> "";
@@ -270,8 +294,12 @@ public final class Diagnostics {
     }
 
     private static String location(Row row) {
+        return position(row) + " in " + row.spot().dim();
+    }
+
+    private static String position(Row row) {
         Spot spot = row.spot();
-        return spot.x() + " " + spot.y() + " " + spot.z() + " in " + spot.dim();
+        return spot.x() + " " + spot.y() + " " + spot.z();
     }
 
     private static String commonest(List<Row> entities) {
