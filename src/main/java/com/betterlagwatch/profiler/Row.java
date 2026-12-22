@@ -5,6 +5,13 @@ public record Row(Spot spot, String kind, String name, String mod, String side, 
         this(spot, kind, name, mod, side, owner, micros, calls, null);
     }
 
+    public String displayName() {
+        if (!kind.equals("ae2_grid")) {
+            return name;
+        }
+        return grid == null || grid.nodes() == GridStats.UNKNOWN ? "ME Network" : "ME Network (" + grid.nodes() + " nodes)";
+    }
+
     public String tp() {
         return "/lagwatch tp " + spot.dim() + " " + spot.x() + " " + spot.y() + " " + spot.z();
     }

@@ -22,8 +22,8 @@ class HeatColorTest {
 
     @ParameterizedTest
     @CsvSource({
-        "0, 0.0 µs/t", "12.34, 12.3 µs/t", "999.94, 999.9 µs/t",
-        "999.96, 1.00 ms/t", "1000, 1.00 ms/t", "12345, 12.35 ms/t"
+        "0, 0 µs/t", "25, 25 µs/t", "125.4, 125 µs/t", "999.4, 999 µs/t",
+        "999.5, 1.0 ms/t", "1000, 1.0 ms/t", "3000, 3.0 ms/t", "12345, 12.3 ms/t"
     })
     void timePicksReadableUnit(double micros, String expected) {
         assertEquals(expected, HeatColor.time(micros));

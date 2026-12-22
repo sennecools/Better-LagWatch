@@ -19,7 +19,6 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -35,6 +34,7 @@ public final class HeatmapRenderer {
     private static final double GROW = 0.005;
     private static final double CULL_MARGIN = 1.0;
     private static final double LABEL_LIFT = 0.35;
+    private static final double MIN_LABEL_MICROS = 25.0;
     private static final double FILL_ALPHA = 0.35;
     private static final double EDGE_ALPHA = 0.9;
     private static final float NEAR_PLANE = 0.05F;
@@ -110,9 +110,7 @@ public final class HeatmapRenderer {
         Matrix4f toClip = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
 
         List<Label> labels = new ArrayList<>();
-        List<HeatmapPayload.Entry> heaviestFirst = entries.stream()
-                .sorted(Comparator.comparingDouble(HeatmapPayload.Entry::microsPerTick).reversed()).toList();
-        for (HeatmapPayload.Entry entry : heaviestFirst) {
+        for (HeatmapPayload.Entry entry : labelledHeaviestFirst(entries)) {
             Vector4f clip = toClip.transform(new Vector4f((float) (entry.x() + 0.5 - camera.x),
                     (float) (entry.y() + 1.0 + LABEL_LIFT - camera.y), (float) (entry.z() + 0.5 - camera.z), 1.0F));
             if (clip.w() <= NEAR_PLANE) {
@@ -120,7 +118,7 @@ public final class HeatmapRenderer {
             }
             float x = snap((clip.x() / clip.w() + 1.0F) / 2.0F * screenWidth, guiScale);
             float y = snap((1.0F - clip.y() / clip.w()) / 2.0F * screenHeight, guiScale);
-            Label label = Label.at(text(entry), x, y, minecraft.font);
+            Label label = Label.at(HeatColor.time(entry.microsPerTick()), x, y, minecraft.font);
             if (label.onScreen(screenWidth, screenHeight) && labels.stream().noneMatch(label::overlaps)) {
                 labels.add(label);
             }
@@ -145,10 +143,11 @@ public final class HeatmapRenderer {
         RenderSystem.setProjectionMatrix(projection, sorting);
     }
 
-    private static Component text(HeatmapPayload.Entry entry) {
-        return Component.literal(HeatColor.time(entry.microsPerTick()))
-                .withColor(HeatColor.of(entry.microsPerTick()).rgb())
-                .append(Component.literal(" · " + entry.label()).withColor(TEXT_COLOR));
+    static List<HeatmapPayload.Entry> labelledHeaviestFirst(List<HeatmapPayload.Entry> entries) {
+        return entries.stream()
+                .filter(entry -> entry.microsPerTick() >= MIN_LABEL_MICROS)
+                .sorted(Comparator.comparingDouble(HeatmapPayload.Entry::microsPerTick).reversed())
+                .toList();
     }
 
     private static float snap(float guiPixels, float guiScale) {
@@ -184,8 +183,8 @@ public final class HeatmapRenderer {
         }
     }
 
-    private record Label(Component text, float x0, float y0, float x1, float y1) {
-        static Label at(Component text, float x, float bottom, Font font) {
+    private record Label(String text, float x0, float y0, float x1, float y1) {
+        static Label at(String text, float x, float bottom, Font font) {
             int width = font.width(text);
             float left = x - width / 2 - PANEL_PADDING;
             return new Label(text, left, bottom - font.lineHeight - 2 * PANEL_PADDING,

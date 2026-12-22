@@ -165,9 +165,17 @@ main { padding-block: 28px 64px; }
 }
 .scale { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.tips { margin-top: 12px; padding-block: 4px; }
-.tips li { padding-block: 14px; overflow-wrap: anywhere; white-space: pre-line; }
-.tips li + li { border-top: 1px solid var(--line); }
+.findings { margin-top: 12px; padding-block: 4px; }
+.finding { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 104px; align-items: start; gap: 4px 16px; padding-block: 12px; overflow-wrap: anywhere; }
+.finding + .finding { border-top: 1px solid var(--line); }
+.finding h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.finding .tag { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: var(--raised); font-size: 12px; font-weight: 500; color: var(--accent); white-space: nowrap; }
+.finding .rank { color: var(--muted); font-variant-numeric: tabular-nums; }
+.finding .fix { margin-top: 4px; }
+#warnings .icon { margin-top: 3px; color: var(--warn); }
+#top-findings .why, #warnings .why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.finding .impact { font-weight: 600; }
+.finding .copy { justify-self: end; margin-block: -4px; }
 .empty { margin-top: 12px; color: var(--muted); }
 
 .grids { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); align-items: start; gap: 16px; margin-top: 12px; }
@@ -269,6 +277,8 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   th.tp, td.tp { width: 44px; }
   td.tp .copy { padding: 0; }
   td.tp .copy span { display: none; }
+  .finding { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 4px 10px; }
+  .finding .copy { grid-column: 2 / -1; justify-self: start; margin: 0 0 0 -10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
@@ -329,6 +339,14 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     <div class="tabs views" id="views" role="tablist" aria-label="Report sections"></div>
 
     <div class="view" id="panel-overview" role="tabpanel" aria-labelledby="view-overview">
+    <section class="block" aria-labelledby="top-findings-title">
+      <div class="block-head"><h2 id="top-findings-title">Main Lag Sources &amp; How to Fix</h2><button class="btn" id="all-findings" type="button"></button></div>
+      <p class="note" data-legacy-findings>This report was saved before findings were ranked, so it may miss large lag sources. Compare with the time per mod below, or run a new scan.</p>
+      <ul class="card findings" id="top-findings"></ul>
+      <ul class="card findings" id="warnings" aria-label="Server warnings without a measured cost"></ul>
+      <p class="empty" data-no-findings></p>
+    </section>
+
     <section class="block" aria-labelledby="timeline-title">
       <div class="block-head"><h2 id="timeline-title">Timeline</h2><p id="timeline-sample"></p><button class="btn" id="slowest" type="button">Go to slowest sample</button></div>
       <div class="card timeline" id="timeline" role="slider" tabindex="0" aria-label="Timeline sample" aria-valuemin="1"></div>
@@ -364,16 +382,19 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     <div class="view" id="panel-diagnostics" role="tabpanel" aria-labelledby="view-diagnostics">
       <section class="block" aria-labelledby="diagnostics-title">
         <h2 id="diagnostics-title">Diagnostics &amp; Tips</h2>
-        <ul class="card tips" id="diagnostics"></ul>
-        <p class="empty" id="diagnostics-empty"></p>
+        <p class="note" data-legacy-findings>This report was saved before findings were ranked, so it may miss large lag sources. Run a new scan to get the full list.</p>
+        <p class="count" id="findings-count" role="status"></p>
+        <ul class="card findings" id="findings"></ul>
+        <p class="empty" data-no-findings></p>
+        <div class="more" id="findings-more" hidden><button class="btn" type="button"></button></div>
       </section>
     </div>
 
     <div class="view" id="panel-deep" role="tabpanel" aria-labelledby="view-deep">
       <section class="block" aria-labelledby="grids-title">
-        <div class="block-head"><h2 id="grids-title">AE2 grids</h2><p id="grids-total"></p></div>
+        <div class="block-head"><h2 id="grids-title">ME Networks</h2><p id="grids-total"></p></div>
         <div class="grids" id="grids"></div>
-        <p class="empty" id="grids-empty">This scan measured no AE2 grids.</p>
+        <p class="empty" id="grids-empty">This scan measured no ME Networks.</p>
         <div class="more" id="grids-more" hidden><button class="btn" type="button"></button></div>
       </section>
       <section class="block" aria-labelledby="parts-title">
@@ -382,7 +403,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
         <p class="count" id="parts-count" role="status"></p>
         <table id="parts-table"><thead><tr id="parts-head"></tr></thead><tbody id="parts-body"></tbody></table>
         <div class="more" id="parts-more" hidden><button class="btn" type="button"></button></div>
-        <p class="note">Facing target is what the side of the part points at. Grid time includes the time of its parts, so they should not be added together.</p>
+        <p class="note">Facing target is what the side of the part points at. ME Network time includes the time of its parts, so they should not be added together.</p>
       </section>
     </div>
   </div>
@@ -392,9 +413,11 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
 <script>
 'use strict';
 (() => {
-  const PAGE = 100;
+  const PAGE = 20;
   const TOP_MODS = 8;
-  const GRID_PAGE = 12;
+  const GRID_PAGE = 6;
+  const TOP_FINDINGS = 6;
+  const GRID_PREFIX = /^\[AE2 Grid\]\s*/;
   const CHART_BUCKETS = 800;
   const TIMEOUT_MS = 20000;
   const TICK_BUDGET_MS = 50;
@@ -403,7 +426,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     { id: 'blocks', label: 'Blocks', kinds: { block: 'Block' } },
     { id: 'entities', label: 'Entities', kinds: { entity: 'Entity' } },
     { id: 'chunks', label: 'Chunks', kinds: {} },
-    { id: 'ae2', label: 'AE2 Grids & Parts', kinds: { ae2_grid: 'Grid', ae2_node: 'Part' } },
+    { id: 'ae2', label: 'ME Networks & Parts', kinds: { ae2_grid: 'ME Network', ae2_node: 'Part' } },
     { id: 'id', label: 'Integrated Dynamics', kinds: { id_part: 'Part' } },
     { id: 'create', label: 'Create', kinds: { create_block: 'Block', create_entity: 'Entity' } }
   ];
@@ -457,7 +480,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     reports: [], id: null, data: null, view: 'overview', tab: 'blocks', allMods: false, limit: PAGE,
     sort: { key: 'micros', direction: -1 },
     filters: { search: '', kind: '', mod: '', owner: '', dim: '' },
-    sample: 0, gridLimit: GRID_PAGE,
+    sample: 0, gridLimit: GRID_PAGE, findingLimit: PAGE,
     parts: { search: '', limit: PAGE, sort: { key: 'micros', direction: -1 } }
   };
   let lanes = [];
@@ -525,6 +548,49 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     };
   }
 
+  // Reports saved before the pivot field carry the raw pivot block as the grid name.
+  function readName(kind, entry) {
+    if (kind !== 'ae2_grid') return { name: entry.name, pivot: '' };
+    const saved = typeof entry.pivot === 'string';
+    const nodes = known(entry.grid?.nodes);
+    return {
+      name: saved ? entry.name : nodes === null ? 'ME Network' : `ME Network (${nodes} nodes)`,
+      pivot: (saved ? entry.pivot : entry.name).replace(GRID_PREFIX, '')
+    };
+  }
+
+  const LEGACY_HINT = /^(.+?): (\d+) µs\/t(.*?)\. (.+)$/s;
+  const LEGACY_PLACE = /(-?\d+ -?\d+ -?\d+) in ([\w.-]+:[\w./-]*[\w/-])/;
+
+  function readLegacyHint(line, mspt) {
+    const [, head, micros, rest, fix] = LEGACY_HINT.exec(line) || [];
+    const [, coords, dim] = LEGACY_PLACE.exec(line) || [];
+    const impact = micros === undefined ? null : Number(micros);
+    return {
+      title: head === undefined ? line : head.replace(/ at -?\d.*$/, ''), impact,
+      percent: impact !== null && mspt > 0 ? impact / (mspt * 10) : null,
+      owner: '', location: coords ? `${coords} in ${dim}` : '', tp: coords ? `/lagwatch tp ${dim} ${coords}` : '',
+      why: (rest || '').replace(/^, /, ''), fix: fix || '', ae2: false, unmeasured: false
+    };
+  }
+
+  // The exporter writes server warnings without a measured cost as zero impact and no tp command.
+  function readFinding(item) {
+    const unmeasured = item.impactUs === 0 && !item.tp;
+    return {
+      title: item.title, unmeasured,
+      impact: unmeasured ? null : known(item.impactUs), percent: unmeasured ? null : known(item.percentOfTick),
+      owner: item.owner || '', location: item.location || '', tp: item.tp || '',
+      why: item.why || '', fix: item.fix || '', ae2: item.ae2 === true
+    };
+  }
+
+  function readFindings(diagnostics, mspt) {
+    if (!Array.isArray(diagnostics)) return null;
+    return diagnostics.filter(item => typeof item === 'string' ? item.trim() : typeof item?.title === 'string')
+      .map(item => typeof item === 'string' ? readLegacyHint(item, mspt) : readFinding(item));
+  }
+
   function readTimeline(timeline) {
     if (!Array.isArray(timeline)) return [];
     return timeline.map(point => Object.fromEntries(LANES.map(({ key }) => [key, known(point?.[key])])));
@@ -536,11 +602,11 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     if (!valid) throw new Error('This report has an unexpected format.');
 
     const rows = Object.entries(raw.rows_by_kind).flatMap(([kind, entries]) => entries.map(entry => ({
-      kind, name: entry.name, mod: entry.mod, owner: entry.owner || '', dim: entry.dim, side: entry.side || '',
+      kind, ...readName(kind, entry), mod: entry.mod, owner: entry.owner || '', dim: entry.dim, side: entry.side || '',
       x: entry.x, y: entry.y, z: entry.z, place: `${entry.dim} ${entry.x} ${entry.y} ${entry.z}`,
       micros: entry.us_per_tick, percent: entry.percent, calls: entry.calls, tp: entry.tp,
       facing: typeof entry.target === 'string' ? entry.target : '', grid: readGrid(entry.grid),
-      text: [entry.name, entry.mod, entry.owner, entry.dim, entry.x, entry.y, entry.z, entry.side, entry.target].join(' ').toLowerCase()
+      text: [entry.name, entry.pivot, kind === 'ae2_grid' ? 'ME Network' : '', entry.mod, entry.owner, entry.dim, entry.x, entry.y, entry.z, entry.side, entry.target].join(' ').toLowerCase()
     })));
 
     // Grid time includes its parts, so only the remainder counts when ranking rows inside a chunk.
@@ -566,8 +632,10 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
         text: `${name} ${chunk.chunk_x} ${chunk.chunk_z} ${chunk.dim} ${target.owner}`.toLowerCase()
       };
     });
-    const diagnostics = Array.isArray(raw.diagnostics) ? raw.diagnostics.filter(line => typeof line === 'string' && line.trim()) : null;
-    return { raw, rows, chunks, diagnostics, timeline: readTimeline(raw.timeline) };
+    return {
+      raw, rows, chunks, timeline: readTimeline(raw.timeline), findings: readFindings(raw.diagnostics, raw.mspt),
+      legacyFindings: Array.isArray(raw.diagnostics) && raw.diagnostics.some(item => typeof item === 'string')
+    };
   }
 
   const tabOf = id => TABS.find(tab => tab.id === id);
@@ -786,14 +854,47 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       [position, ...LANES.map(lane => `${lane.label} ${formatKnown(lane.format, timeline[state.sample][lane.key])}`)].join(', '));
   }
 
-  function renderDiagnostics() {
-    const { diagnostics } = state.data;
-    const lines = diagnostics || [];
-    $('diagnostics').replaceChildren(...lines.map(line => el('li', '', line)));
-    $('diagnostics').hidden = !lines.length;
-    $('diagnostics-empty').hidden = lines.length > 0;
-    $('diagnostics-empty').textContent = diagnostics ? 'The scan found nothing to report.'
-      : 'This report was saved without diagnostics. Run a new scan to get them.';
+  function findingItem(finding, marker) {
+    const title = el('h3', '', finding.title);
+    if (finding.ae2) title.append(el('span', 'tag', 'AE2'));
+    const body = el('div', '', title);
+    const where = [finding.owner && `Owned by ${finding.owner}`, finding.location].filter(Boolean).join(', ');
+    if (where) body.append(el('p', 'sub', where));
+    if (finding.why) body.append(el('p', 'sub why', finding.why));
+    if (finding.fix) body.append(el('p', 'fix', el('strong', '', 'Fix: '), finding.fix));
+    const impact = el('div', 'num impact', finding.unmeasured ? 'Not measured' : finding.percent === null ? 'Unknown' : `${decimal.format(finding.percent)}% of tick`);
+    if (finding.impact !== null) impact.append(el('div', 'sub', `${whole.format(finding.impact)} µs`));
+    const item = el('li', 'finding', el('span', 'rank', marker), body, impact);
+    if (finding.tp) item.append(copyButton(finding.tp, 'Copy tp'));
+    return item;
+  }
+
+  function renderFindings() {
+    const { findings, legacyFindings } = state.data;
+    const all = findings || [];
+    const shown = all.slice(0, state.findingLimit);
+    const top = all.filter(finding => !finding.unmeasured).slice(0, TOP_FINDINGS);
+    const warnings = all.filter(finding => finding.unmeasured);
+    $('top-findings').replaceChildren(...top.map((finding, index) => findingItem(finding, String(index + 1))));
+    $('top-findings').hidden = !top.length;
+    $('warnings').replaceChildren(...warnings.map(finding => findingItem(finding, icon('warn'))));
+    $('warnings').hidden = !warnings.length;
+    $('findings').replaceChildren(...shown.map((finding, index) => findingItem(finding, String(index + 1))));
+    for (const id of ['findings', 'all-findings', 'findings-count']) $(id).hidden = !all.length;
+    $('all-findings').textContent = all.length > TOP_FINDINGS ? `See all ${whole.format(all.length)} findings` : 'See details';
+    $('findings-count').textContent = all.length > shown.length ? `Showing ${whole.format(shown.length)} of ${plural(all.length, 'finding')}` : plural(all.length, 'finding');
+    $('findings-more').hidden = all.length <= shown.length;
+    $('findings-more').firstChild.textContent = `Show ${Math.min(PAGE, all.length - shown.length)} more`;
+    for (const note of document.querySelectorAll('[data-legacy-findings]')) note.hidden = !legacyFindings;
+    for (const empty of document.querySelectorAll('[data-no-findings]')) {
+      empty.hidden = all.length > 0;
+      empty.textContent = findings ? 'The scan found nothing to report.' : 'This report was saved without diagnostics. Run a new scan to get them.';
+    }
+  }
+
+  function selectView(id) {
+    state.view = id;
+    renderViews();
   }
 
   function serviceList({ services }) {
@@ -811,8 +912,10 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     }));
   }
 
+  const pivotLine = row => row.pivot ? [el('div', 'sub', `Pivot: ${row.pivot}`)] : [];
+
   function gridCard(row) {
-    const place = el('div', '', el('h3', '', shortName(row)), el('div', 'sub', el('span', 'coords', `${row.x} ${row.y} ${row.z}`), `, ${row.dim}`),
+    const place = el('div', '', el('h3', '', row.name), ...pivotLine(row), el('div', 'sub', el('span', 'coords', `${row.x} ${row.y} ${row.z}`), `, ${row.dim}`),
       el('div', 'sub', row.owner ? `Owned by ${row.owner}` : 'No known claim'));
     const stats = [['Time per tick', `${precise.format(row.micros)} µs`]];
     if (row.grid) {
@@ -820,14 +923,14 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
         .map(([name, value]) => [name, formatKnown(whole, value)]));
     }
     return el('article', 'card grid', el('div', 'grid-head', place, copyButton(row.tp, 'tp')), figures('', stats),
-      ...(row.grid ? [el('h4', '', 'Time per service'), serviceList(row.grid)] : [el('p', 'stat-note', 'Grid details were not recorded in this report')]));
+      ...(row.grid ? [el('h4', '', 'Time per service'), serviceList(row.grid)] : [el('p', 'stat-note', 'Network details were not recorded in this report')]));
   }
 
   function renderGrids() {
     const grids = sortRows(state.data.rows.filter(row => row.kind === 'ae2_grid'), { key: 'micros', direction: -1 });
     $('grids').replaceChildren(...grids.slice(0, state.gridLimit).map(gridCard));
     $('grids-empty').hidden = grids.length > 0;
-    $('grids-total').textContent = grids.length ? `${plural(grids.length, 'grid')}, ${precise.format(sum(grids) / 1000)} ms per tick together` : '';
+    $('grids-total').textContent = grids.length ? `${plural(grids.length, 'network')}, ${precise.format(sum(grids) / 1000)} ms per tick together` : '';
     $('grids-more').hidden = grids.length <= state.gridLimit;
     $('grids-more').firstChild.textContent = `Show ${Math.min(GRID_PAGE, grids.length - state.gridLimit)} more`;
   }
@@ -862,7 +965,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   function renderViews() {
-    const counts = { diagnostics: state.data.diagnostics?.length, deep: state.data.rows.filter(row => row.kind === 'ae2_grid').length };
+    const counts = { diagnostics: state.data.findings?.length, deep: state.data.rows.filter(row => row.kind === 'ae2_grid').length };
     markTabs($('views'), 'view', VIEWS, state.view, id => counts[id] === undefined ? '' : whole.format(counts[id]));
     for (const { id } of VIEWS) $(`panel-${id}`).hidden = id !== state.view;
   }
@@ -877,7 +980,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       const pick = el('button', 'mod-pick', el('span', 'mod-name', mod.mod), el('span', 'bar', fill),
         el('span', 'num', `${decimal.format(mod.us_per_tick)} µs`), el('span', 'num muted', `${decimal.format(mod.percent)}%`));
       pick.type = 'button';
-      pick.title = `${mod.mod}: ${plural(mod.sources, 'source')}, hottest is ${mod.hottest}`;
+      pick.title = `${mod.mod}: ${plural(mod.sources, 'source')}, hottest is ${mod.hottest.replace(GRID_PREFIX, 'ME Network ').trim()}`;
       pick.setAttribute('aria-pressed', String(state.filters.mod === `=${mod.mod}`));
       pick.addEventListener('click', () => pickMod(mod.mod));
       return el('li', 'mod', pick, copyButton(mod.tp));
@@ -1000,9 +1103,9 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   function sourceRow(row, tab) {
-    const details = [Object.keys(tab.kinds).length > 1 && tab.kinds[row.kind], row.side && `${row.side} side`, row.facing && `facing ${row.facing}`].filter(Boolean).join(', ');
+    const details = row.kind === 'ae2_grid' ? '' : [Object.keys(tab.kinds).length > 1 && tab.kinds[row.kind], row.side && `${row.side} side`, row.facing && `facing ${row.facing}`].filter(Boolean).join(', ');
     const coords = `${row.x} ${row.y} ${row.z}`;
-    const name = el('td', 'main-cell', shortName(row));
+    const name = el('td', 'main-cell', shortName(row), ...pivotLine(row));
     if (details) name.append(el('div', 'sub', details));
     name.append(el('div', 'sub meta', `${row.mod}${row.owner ? `, owned by ${row.owner}` : ''}`), el('div', 'sub meta', `${row.dim} ${coords}`));
     return el('tr', '', name,
@@ -1021,7 +1124,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       el('td', 'main-cell', chunk.name, el('div', 'sub', chunk.dim),
         el('div', 'sub meta', chunk.owner ? `Owned by ${chunk.owner}` : 'No known claim'), el('div', 'sub meta', `Hottest: ${hottest}`)),
       ownerCell(chunk.owner),
-      el('td', 'wide', target.name, el('div', 'sub coords', `${target.x} ${target.y} ${target.z}`)),
+      el('td', 'wide', target.name, ...pivotLine(target), el('div', 'sub coords', `${target.x} ${target.y} ${target.z}`)),
       el('td', 'wide num', whole.format(chunk.sources)),
       timeCell(chunk),
       el('td', 'tp', copyButton(chunk.tp, 'tp')));
@@ -1057,7 +1160,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     $('rows-more').hidden = found.length <= shown.length;
     $('rows-more').firstChild.textContent = `Show ${Math.min(PAGE, found.length - shown.length)} more`;
     const notes = {
-      ae2: 'Grid time includes the time of its parts, so grids and parts should not be added together.',
+      ae2: 'ME Network time includes the time of its parts, so networks and parts should not be added together.',
       chunks: 'The tp command goes to the hottest source in the chunk. Mod and search filters keep every chunk with a matching source; its time still covers the whole chunk.'
     };
     $('note').textContent = notes[tab.id] || 'Times are averages per server tick. The percentage is the share of MSPT. Calls are counted over the whole scan.';
@@ -1113,6 +1216,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       state.limit = PAGE;
       state.allMods = false;
       state.gridLimit = GRID_PAGE;
+      state.findingLimit = PAGE;
       state.parts.limit = PAGE;
       $('title').textContent = data.raw.server || 'Server report';
       $('subtitle').textContent = `${dateFormat.format(summary.timestamp)}, scope ${data.raw.scope}, ${plural(data.raw.ticks, 'tick')} measured`;
@@ -1123,7 +1227,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       renderTimeline();
       renderMods();
       renderSources();
-      renderDiagnostics();
+      renderFindings();
       renderGrids();
       renderParts();
       show('report');
@@ -1183,9 +1287,18 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   buildTabs($('tabs'), 'tab', TABS, () => 'panel', () => state.tab, selectTab);
-  buildTabs($('views'), 'view', VIEWS, id => `panel-${id}`, () => state.view, id => {
-    state.view = id;
-    renderViews();
+  buildTabs($('views'), 'view', VIEWS, id => `panel-${id}`, () => state.view, selectView);
+  $('all-findings').addEventListener('click', () => {
+    selectView('diagnostics');
+    $('view-diagnostics').focus();
+  });
+  $('findings-more').firstChild.addEventListener('click', () => {
+    const first = state.findingLimit;
+    state.findingLimit += PAGE;
+    renderFindings();
+    const item = $('findings').children[first];
+    item.tabIndex = -1;
+    item.focus({ preventScroll: true });
   });
   $('timeline').addEventListener('keydown', event => {
     const last = state.data.timeline.length - 1;

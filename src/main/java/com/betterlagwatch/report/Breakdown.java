@@ -47,7 +47,7 @@ public record Breakdown(Map<String, List<Row>> kinds, List<Total<String>> mods, 
         return rows.stream().mapToDouble(Row::micros).sum();
     }
 
-    private static Map<String, Double> ownFractions(Map<String, List<Row>> kinds) {
+    static Map<String, Double> ownFractions(Map<String, List<Row>> kinds) {
         Map<String, Double> nested = new HashMap<>();
         kinds.forEach((kind, rows) -> {
             String parent = PARENT_KINDS.get(kind);

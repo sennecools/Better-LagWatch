@@ -5,7 +5,7 @@ import com.betterlagwatch.profiler.GridStats;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Spot;
-import com.google.gson.JsonElement;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -29,6 +29,8 @@ class ExportsTest {
     private static final String WEBHOOK = "https://example.invalid/secret-token";
     private static final Config CONFIG = new Config("Test server", WEBHOOK, 50.0, 5, 300, 300, 10, 60);
 
+    private static final String PIVOT = "ME Network ae2:controller";
+
     private static final Row GRID = new Row(new Spot(OVERWORLD, 1, 64, 1), "ae2_grid", "ME Network", "ae2", "", "Alex", 1000.0, 200);
     private static final Row NODE = new Row(new Spot(OVERWORLD, 20, 64, 1), "ae2_node", "Pattern Provider", "extendedae", "", "Alex", 600.0, 100);
     private static final Row BLOCK = new Row(new Spot(OVERWORLD, -1, 70, -17), "block", "Hopper", "minecraft", "", null, 500.0, 200);
@@ -44,10 +46,10 @@ class ExportsTest {
 
     private static Report detailed() {
         Map<String, Double> services = new LinkedHashMap<>();
-        services.put("crafting", 300.0);
-        services.put("storage", 120.456);
+        services.put("CraftingService", 300.0);
+        services.put("StorageService", 120.456);
         GridStats stats = new GridStats(42, 7, GridStats.UNKNOWN, services);
-        Row grid = new Row(GRID.spot(), "ae2_grid", "ME Network", "ae2", "", "Alex", 1000.0, 200, stats);
+        Row grid = new Row(GRID.spot(), "ae2_grid", PIVOT, "ae2", "", "Alex", 1000.0, 200, stats);
         Row bus = new Row(new Spot(OVERWORLD, 2, 64, 1), "ae2_node", "Storage Bus", "ae2", "down -> minecraft:chest", "Alex", 200.0, 100);
         return new Report(0L, "world", 200, 50.0, 19.5, 0L, 12L, List.of(grid, bus, PART),
                 List.of(new Report.Point(48.126, 20.0, 300, 900), new Report.Point(61.5, 16.25, 310, 905)));
@@ -154,13 +156,55 @@ class ExportsTest {
         JsonObject json = json(report);
 
         assertEquals(JsonParser.parseString("""
-                {"nodes":42,"storageBuses":7,"activeCpus":-1,"services":{"crafting":300.0,"storage":120.46}}"""),
+                {"nodes":42,"storageBuses":7,"activeCpus":-1,"services":{"CraftingService":300.0,"StorageService":120.46}}"""),
                 json.getAsJsonObject("rows_by_kind").getAsJsonArray("ae2_grid").get(0).getAsJsonObject().get("grid"));
         assertEquals(JsonParser.parseString("""
                 [{"mspt":48.13,"tps":20.0,"entities":300,"chunks":900},{"mspt":61.5,"tps":16.25,"entities":310,"chunks":905}]"""),
                 json.get("timeline"));
-        assertEquals(Diagnostics.hints(report.rows()),
-                json.getAsJsonArray("diagnostics").asList().stream().map(JsonElement::getAsString).toList());
+    }
+
+    @Test
+    void jsonDiagnosticsMatchTheRankedFindings() {
+        Report report = detailed();
+        List<Diagnostics.Finding> findings = Diagnostics.findings(report);
+        JsonArray diagnostics = json(report).getAsJsonArray("diagnostics");
+
+        assertFalse(findings.isEmpty());
+        assertEquals(findings.size(), diagnostics.size());
+        for (int i = 0; i < findings.size(); i++) {
+            Diagnostics.Finding finding = findings.get(i);
+            JsonObject entry = diagnostics.get(i).getAsJsonObject();
+            assertEquals(List.of("title", "impactUs", "percentOfTick", "owner", "location", "tp", "why", "fix", "ae2"),
+                    List.copyOf(entry.keySet()));
+            assertEquals(finding.title(), entry.get("title").getAsString());
+            assertEquals(finding.impactUs(), entry.get("impactUs").getAsDouble(), 0.005001);
+            assertEquals(finding.percentOfTick(), entry.get("percentOfTick").getAsDouble(), 0.005001);
+            assertEquals(finding.owner(), entry.get("owner").getAsString());
+            assertEquals(finding.location(), entry.get("location").getAsString());
+            assertEquals(finding.tp(), entry.get("tp").getAsString());
+            assertEquals(finding.why(), entry.get("why").getAsString());
+            assertEquals(finding.fix(), entry.get("fix").getAsString());
+            assertEquals(finding.ae2(), entry.get("ae2").getAsBoolean());
+        }
+    }
+
+    @Test
+    void gridsAreNamedAsNetworksAndKeepTheirPivot() {
+        JsonObject json = json(detailed());
+        JsonObject kinds = json.getAsJsonObject("rows_by_kind");
+        JsonObject grid = kinds.getAsJsonArray("ae2_grid").get(0).getAsJsonObject();
+        assertEquals("ME Network (42 nodes)", grid.get("name").getAsString());
+        assertEquals(PIVOT, grid.get("pivot").getAsString());
+        assertFalse(kinds.getAsJsonArray("ae2_node").get(0).getAsJsonObject().has("pivot"));
+        assertEquals("ME Network (42 nodes)", json.getAsJsonArray("mods").get(0).getAsJsonObject().get("hottest").getAsString());
+        assertEquals("ME Network (42 nodes)", json.getAsJsonArray("chunks").get(0).getAsJsonObject().get("hottest").getAsString());
+
+        Row unknown = new Row(GRID.spot(), "ae2_grid", PIVOT, "ae2", "", "Alex", 100.0, 200);
+        Report report = report("world", List.of(unknown));
+        JsonObject row = json(report).getAsJsonObject("rows_by_kind").getAsJsonArray("ae2_grid").get(0).getAsJsonObject();
+        assertEquals("ME Network", row.get("name").getAsString());
+        assertEquals(PIVOT, row.get("pivot").getAsString());
+        assertTrue(Exports.markdown(report, Breakdown.of(report), "Test server").contains("| ME Network, pivot: " + PIVOT + " | ae2 |"));
     }
 
     @Test
@@ -179,13 +223,22 @@ class ExportsTest {
         Report report = detailed();
         String markdown = Exports.markdown(report, Breakdown.of(report), "Test server");
 
-        assertTrue(markdown.contains("## Diagnostics\n\n- "));
-        for (String hint : Diagnostics.hints(report.rows())) {
-            assertTrue(markdown.contains(hint), hint);
+        List<Diagnostics.Finding> findings = Diagnostics.findings(report);
+        assertFalse(findings.isEmpty());
+        assertTrue(markdown.contains("## Diagnostics\n\n### 1. " + findings.get(0).title() + "\n\n- Impact: "));
+        int previous = -1;
+        for (int i = 0; i < findings.size(); i++) {
+            Diagnostics.Finding finding = findings.get(i);
+            int start = markdown.indexOf("### " + (i + 1) + ". " + finding.title() + "\n");
+            assertTrue(start > previous, finding.title());
+            assertTrue(markdown.indexOf("- Why: " + finding.why() + "\n- Fix: " + finding.fix() + "\n", start) > start, finding.title());
+            assertFalse(finding.tp().isEmpty());
+            assertTrue(markdown.indexOf("- TP: `" + finding.tp() + "`\n", start) > start, finding.tp());
+            previous = start;
         }
         assertTrue(markdown.contains("| 2-2 | 61.50 | 61.50 | 16.25 | 310 | 905 |"));
-        assertTrue(markdown.contains("| ME Network | Alex | minecraft:overworld | 1 64 1 | 1000.00 | 42 | 7 | unknown "
-                + "| crafting: 300.00, storage: 120.46 |"));
+        assertTrue(markdown.contains("| ME Network (42 nodes), pivot: " + PIVOT + " | Alex | minecraft:overworld | 1 64 1 | 1000.00 | 42 | 7 | unknown "
+                + "| CraftingService: 300.00, StorageService: 120.46 |"));
         assertTrue(markdown.contains("| 2 64 1 | down | minecraft:chest | 200.00 |"));
     }
 
@@ -205,6 +258,7 @@ class ExportsTest {
         Report report = report("world", List.of());
         String markdown = Exports.markdown(report, Breakdown.of(report), "Test server");
 
+        assertTrue(markdown.contains("## Diagnostics\n\nNone\n"));
         assertFalse(markdown.contains("## Timeline"));
         assertFalse(markdown.contains("## Grid stats"));
     }

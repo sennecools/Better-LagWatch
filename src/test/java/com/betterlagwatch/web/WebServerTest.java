@@ -122,6 +122,28 @@ class WebServerTest {
     }
 
     @Test
+    void dashboardShowsFindingsBeforeTheOtherOverviewSections() throws Exception {
+        String page = get("/").body();
+
+        int stats = page.indexOf("id=\"stats\"");
+        int findings = page.indexOf("id=\"top-findings\"");
+        int timeline = page.indexOf("id=\"timeline\"");
+        assertTrue(page.contains("Main Lag Sources &amp; How to Fix"));
+        assertTrue(0 < stats && stats < findings && findings < timeline);
+    }
+
+    @Test
+    void listsAndServesReportsWithFindingObjects() throws Exception {
+        String json = report("2026-12-20T10:00:00Z", "world").replaceFirst("\\{", """
+                {"diagnostics":[{"title":"SFM manager","impactUs":44379.0,"percentOfTick":2.15,"owner":"","location":"",
+                "tp":"/lagwatch tp minecraft:overworld -525 105 955","why":"","fix":"Run it less often","ae2":false}],""");
+        write(OLD + ".json", json);
+
+        assertEquals(1, list().size());
+        assertEquals(json, get("/api/report/" + OLD + ".json").body());
+    }
+
+    @Test
     void listIsEmptyBeforeTheFirstReport() throws Exception {
         assertTrue(list().isEmpty());
     }

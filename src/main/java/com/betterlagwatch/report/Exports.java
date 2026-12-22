@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 
 public final class Exports {
     static final int TOP_ROWS = 20;
+    private static final String GRID_KIND = "ae2_grid";
     private static final String TARGET_SEPARATOR = " -> ";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Exports.class);
@@ -80,7 +81,7 @@ public final class Exports {
         root.addProperty("tracked_us_per_tick", round(breakdown.trackedMicros()));
 
         JsonArray diagnostics = new JsonArray();
-        Diagnostics.hints(report.rows(), report.ticks()).forEach(diagnostics::add);
+        Diagnostics.findings(report).forEach(finding -> diagnostics.add(findingJson(finding)));
         root.add("diagnostics", diagnostics);
 
         JsonArray timeline = new JsonArray();
@@ -121,8 +122,22 @@ public final class Exports {
         target.addProperty("us_per_tick", round(total.micros()));
         target.addProperty("percent", round(total.percent(mspt)));
         target.addProperty("sources", total.sources());
-        target.addProperty("hottest", total.hottest().name());
+        target.addProperty("hottest", total.hottest().displayName());
         target.addProperty("tp", total.hottest().tp());
+    }
+
+    private static JsonObject findingJson(Diagnostics.Finding finding) {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("title", finding.title());
+        entry.addProperty("impactUs", round(finding.impactUs()));
+        entry.addProperty("percentOfTick", round(finding.percentOfTick()));
+        entry.addProperty("owner", finding.owner());
+        entry.addProperty("location", finding.location());
+        entry.addProperty("tp", finding.tp());
+        entry.addProperty("why", finding.why());
+        entry.addProperty("fix", finding.fix());
+        entry.addProperty("ae2", finding.ae2());
+        return entry;
     }
 
     private static JsonObject pointJson(Report.Point point) {
@@ -147,7 +162,10 @@ public final class Exports {
 
     private static JsonObject rowJson(Row row, double mspt) {
         JsonObject entry = new JsonObject();
-        entry.addProperty("name", row.name());
+        entry.addProperty("name", row.displayName());
+        if (row.kind().equals(GRID_KIND)) {
+            entry.addProperty("pivot", row.name());
+        }
         entry.addProperty("mod", row.mod());
         entry.addProperty("owner", row.owner());
         entry.addProperty("dim", row.spot().dim());
@@ -180,10 +198,7 @@ public final class Exports {
         out.append("- Tracked: ").append(number(breakdown.trackedMicros())).append(" µs/t\n");
 
         out.append("\n## Diagnostics\n\n");
-        List<String> hints = Diagnostics.hints(report.rows(), report.ticks());
-        for (String hint : hints.isEmpty() ? List.of("None") : hints) {
-            out.append("- ").append(cell(hint)).append('\n');
-        }
+        findings(out, Diagnostics.findings(report));
 
         if (!report.timeline().isEmpty()) {
             out.append("\n## Timeline\n\n");
@@ -200,14 +215,14 @@ public final class Exports {
         header(out, "Mod", "µs/t", "%", "Sources", "Hottest", "TP");
         for (Breakdown.Total<String> total : top(breakdown.mods())) {
             line(out, total.key(), number(total.micros()), number(total.percent(mspt)),
-                    String.valueOf(total.sources()), total.hottest().name(), total.hottest().tp());
+                    String.valueOf(total.sources()), total.hottest().displayName(), total.hottest().tp());
         }
 
         section(out, "Chunks", breakdown.chunks().size());
         header(out, "Dimension", "Chunk", "µs/t", "%", "Sources", "Hottest", "TP");
         for (Breakdown.Total<Breakdown.Chunk> total : top(breakdown.chunks())) {
             line(out, total.key().dim(), total.key().x() + " " + total.key().z(), number(total.micros()),
-                    number(total.percent(mspt)), String.valueOf(total.sources()), total.hottest().name(), total.hottest().tp());
+                    number(total.percent(mspt)), String.valueOf(total.sources()), total.hottest().displayName(), total.hottest().tp());
         }
 
         List<Row> grids = breakdown.kinds().values().stream().flatMap(List::stream).filter(row -> row.grid() != null).toList();
@@ -216,7 +231,7 @@ public final class Exports {
             header(out, "Name", "Owner", "Dimension", "Position", "µs/t", "Nodes", "Storage buses", "Active CPUs", "Services µs/t");
             for (Row row : top(grids)) {
                 GridStats grid = row.grid();
-                line(out, row.name(), row.owner(), row.spot().dim(), position(row.spot()), number(row.micros()),
+                line(out, label(row), row.owner(), row.spot().dim(), position(row.spot()), number(row.micros()),
                         count(grid.nodes()), count(grid.storageBuses()), count(grid.activeCpus()), services(grid));
             }
         }
@@ -225,11 +240,37 @@ public final class Exports {
             section(out, "Top " + cell(kind.getKey()), kind.getValue().size());
             header(out, "Name", "Mod", "Owner", "Dimension", "Position", "Side", "Target", "µs/t", "%", "Calls", "TP");
             for (Row row : top(kind.getValue())) {
-                line(out, row.name(), row.mod(), row.owner(), row.spot().dim(), position(row.spot()),
+                line(out, label(row), row.mod(), row.owner(), row.spot().dim(), position(row.spot()),
                         side(row), target(row), number(row.micros()), number(row.percent(mspt)), String.valueOf(row.calls()), row.tp());
             }
         }
         return out.toString();
+    }
+
+    private static void findings(StringBuilder out, List<Diagnostics.Finding> findings) {
+        if (findings.isEmpty()) {
+            out.append("None\n");
+            return;
+        }
+        int rank = 1;
+        for (Diagnostics.Finding finding : findings) {
+            out.append(rank == 1 ? "" : "\n").append("### ").append(rank++).append(". ").append(cell(finding.title())).append("\n\n");
+            detail(out, "Impact", finding.impactUs() == 0 && finding.tp().isEmpty() ? "Not measured"
+                    : number(finding.impactUs()) + " µs/t (" + number(finding.percentOfTick()) + "% of tick)");
+            detail(out, "Owner", cell(finding.owner()));
+            detail(out, "Location", cell(finding.location()));
+            detail(out, "TP", finding.tp().isBlank() ? "-" : "`" + finding.tp() + "`");
+            detail(out, "Why", cell(finding.why()));
+            detail(out, "Fix", cell(finding.fix()));
+        }
+    }
+
+    private static void detail(StringBuilder out, String label, String value) {
+        out.append("- ").append(label).append(": ").append(value).append('\n');
+    }
+
+    private static String label(Row row) {
+        return row.kind().equals(GRID_KIND) ? row.displayName() + ", pivot: " + row.name() : row.displayName();
     }
 
     private static void timeline(StringBuilder out, List<Report.Point> points) {

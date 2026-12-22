@@ -8,11 +8,13 @@ import com.betterlagwatch.report.Diagnostics;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.tree.CommandNode;
+import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -40,6 +43,9 @@ class LagCommandsTest {
     private static final Spot MINE = new Spot(DIM, 5, 64, 5);
     private static final Spot THEIRS = new Spot(DIM, 6, 64, 6);
     private static final Predicate<Spot> OWNED = MINE::equals;
+    private static final Row PIPE = pipe(MINE, 7_000);
+    private static final Row BUSY_GRID = grid(new Spot(DIM, 40, 64, 40), 9_000,
+            new GridStats(9_000, 900, 90, Map.of("TickManagerService", 8_000.0)));
 
     private final CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
 
@@ -54,6 +60,10 @@ class LagCommandsTest {
 
     private static Row grid(Spot spot, double micros, GridStats stats) {
         return new Row(spot, "ae2_grid", "Grid", "ae2", "", "owner", micros, 1, stats);
+    }
+
+    private static Row pipe(Spot spot, double micros) {
+        return new Row(spot, "block", "pipez:item_pipe", "pipez", "", "owner", micros, 1);
     }
 
     private static Report report(Row... rows) {
@@ -183,19 +193,105 @@ class LagCommandsTest {
     }
 
     @Test
-    void topEndsWithTheHintsForVisibleRowsOnly() {
-        Row secretGrid = grid(MINE, 9_000, new GridStats(9_000, 900, 90, Map.of("TickManagerService", 8_000.0)));
-        Row secretBlock = row(THEIRS, "block", "Secret", 8_000);
-        Row own = row(MINE, "block", "Hopper", 7_000);
+    void gridsShowTheNetworkNameWithThePivotSecondary() {
+        Row grid = grid(MINE, 90, new GridStats(1200, 14, 3, Map.of()));
 
-        assertHints(List.of(secretGrid, secretBlock, own), LagCommands.render(
-                report(secretGrid, secretBlock, own), "top", true, OWNED));
-        assertHints(List.of(own), LagCommands.render(report(secretGrid, secretBlock, own), "top", false, OWNED));
+        for (String view : List.of("top", "ae2")) {
+            Component line = LagCommands.render(report(grid), view, true, OWNED).get(1);
+            assertTrue(line.getString().contains(grid.displayName() + " @ " + DIM + " 5 64 5"), line.getString());
+            Component pivot = line.toFlatList().stream().filter(part -> part.getString().equals(" pivot Grid"))
+                    .findFirst().orElseThrow();
+            assertEquals(TextColor.fromLegacyFormat(ChatFormatting.GRAY), pivot.getStyle().getColor());
+        }
     }
 
-    private static void assertHints(List<Row> visible, List<Component> lines) {
-        assertEquals(Diagnostics.hints(visible).stream().map(hint -> "Hint: " + hint).toList(),
-                lines.stream().skip(1 + visible.size()).map(Component::getString).toList());
+    @Test
+    void topAndAe2StartWithTheRankedFindings() {
+        Report report = report(BUSY_GRID, PIPE);
+        List<Diagnostics.Finding> all = Diagnostics.findings(report);
+        List<Diagnostics.Finding> ae2 = all.stream().filter(Diagnostics.Finding::ae2).toList();
+
+        assertFalse(ae2.isEmpty());
+        assertTrue(ae2.size() < all.size());
+        assertFindings(all, LagCommands.render(report, "top", true, OWNED));
+        assertFindings(ae2, LagCommands.render(report, "ae2", true, OWNED));
+        assertFindings(List.of(), LagCommands.render(report, "chunks", true, OWNED));
+    }
+
+    @Test
+    void findingsCoverVisibleRowsOnly() {
+        Report report = report(BUSY_GRID, pipe(THEIRS, 8_000), PIPE);
+        List<Diagnostics.Finding> own = Diagnostics.findings(report(PIPE));
+
+        assertFalse(own.isEmpty());
+        assertFindings(own, LagCommands.render(report, "top", false, OWNED));
+        assertFindings(List.of(), LagCommands.render(report, "ae2", false, OWNED));
+    }
+
+    @Test
+    void findingsOfferACopyableTeleportToAdminsOnly() {
+        List<ClickEvent> admin = findingClicks(true);
+        List<ClickEvent> player = findingClicks(false);
+        ClickEvent highlight = new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/lagwatch highlight " + DIM + " 5 64 5");
+
+        assertEquals(List.of(new ClickEvent(ClickEvent.Action.RUN_COMMAND, PIPE.tp()),
+                new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, PIPE.tp()), highlight), admin);
+        assertEquals(List.of(highlight), player);
+    }
+
+    private static List<ClickEvent> findingClicks(boolean admin) {
+        return LagCommands.render(report(PIPE), "top", admin, OWNED).get(1).toFlatList().stream()
+                .map(part -> part.getStyle().getClickEvent()).filter(Objects::nonNull).toList();
+    }
+
+    @Test
+    void findingsAreCapped() {
+        Row[] pipes = IntStream.range(0, 40).mapToObj(i -> pipe(new Spot(DIM, i * 16, 64, 0), 5_000 - i))
+                .toArray(Row[]::new);
+        List<Diagnostics.Finding> all = Diagnostics.findings(report(pipes));
+
+        assertFindings(all.subList(0, Math.min(all.size(), LagCommands.MAX_FINDINGS)),
+                LagCommands.render(report(pipes), "top", true, OWNED));
+    }
+
+    @Test
+    void unmeasuredServerWarningsFollowTheTopFindingsForAdminsInTopOnly() {
+        Row[] pipes = IntStream.range(0, 7).mapToObj(i -> pipe(new Spot(DIM, i * 16, 64, 0), 5_000 - i))
+                .toArray(Row[]::new);
+        Report measured = report(pipes);
+        Report report = new Report(1, "world", 160, 10, 20, 0, 0, List.of(pipes),
+                List.of(new Report.Point(10, 20, 2_345, 42_561)));
+
+        List<Component> lines = LagCommands.render(report, "top", true, OWNED);
+        List<String> texts = lines.stream().map(Component::getString).toList();
+        List<String> warnings = texts.stream().filter(text -> text.startsWith("Server: ")).toList();
+
+        assertEquals(List.of("Server: 2345 loaded entities (cost not measured)",
+                "Server: 42561 loaded chunks (cost not measured)"), warnings);
+        int first = texts.indexOf(warnings.getFirst());
+        assertEquals(LagCommands.MAX_FINDINGS, texts.subList(0, first).stream().filter(text -> text.startsWith("#")).count());
+        assertTrue(texts.stream().skip(first).noneMatch(text -> text.startsWith("#")), texts.toString());
+        assertTrue(texts.get(first + 1).startsWith("  Fix: "), texts.get(first + 1));
+        assertTrue(warnings.stream().noneMatch(text -> text.contains("µs") || text.contains("%")), warnings.toString());
+        assertNotNull(lines.get(first).getSiblings().getFirst().getStyle().getHoverEvent());
+
+        assertEquals(text(LagCommands.render(measured, "ae2", true, OWNED)), text(LagCommands.render(report, "ae2", true, OWNED)));
+        assertEquals(text(LagCommands.render(measured, "top", false, spot -> true)),
+                text(LagCommands.render(report, "top", false, spot -> true)));
+    }
+
+    private static void assertFindings(List<Diagnostics.Finding> expected, List<Component> lines) {
+        List<String> texts = lines.stream().map(Component::getString).toList();
+        List<String> ranked = texts.stream().filter(text -> text.startsWith("#")).toList();
+        assertEquals(expected.size(), ranked.size(), ranked.toString());
+        for (int i = 0; i < expected.size(); i++) {
+            Diagnostics.Finding finding = expected.get(i);
+            assertTrue(ranked.get(i).startsWith(String.format(Locale.ROOT, "#%d %.1f µs (%.1f%%) %s", i + 1,
+                    finding.impactUs(), finding.percentOfTick(), finding.title())), ranked.get(i));
+            assertTrue(ranked.get(i).contains(finding.location()), ranked.get(i));
+        }
+        assertEquals(expected.stream().map(Diagnostics.Finding::fix).filter(fix -> !fix.isEmpty())
+                .map(fix -> "  Fix: " + fix).toList(), texts.stream().filter(text -> text.startsWith("  Fix: ")).toList());
     }
 
     @Test
@@ -229,8 +325,11 @@ class LagCommandsTest {
         Row[] rows = IntStream.range(0, 40).mapToObj(i -> row(new Spot(DIM, i * 16, 64, 0), "block", "Hopper", 40 - i))
                 .toArray(Row[]::new);
 
-        assertEquals(LagCommands.MAX_LISTED,
-                commands(LagCommands.render(report(rows), "top", false, spot -> true)).size());
+        List<Component> top = LagCommands.render(report(rows), "top", false, spot -> true);
+        assertFindings(Diagnostics.findings(report(rows)), top);
+        assertEquals(IntStream.range(0, LagCommands.MAX_LISTED)
+                        .mapToObj(i -> "/lagwatch highlight " + DIM + " " + i * 16 + " 64 0").toList(),
+                commands(top.stream().filter(line -> !line.getString().startsWith("#")).toList()));
         assertEquals(LagCommands.MAX_LISTED + 1, LagCommands.render(report(rows), "chunks", true, OWNED).size());
     }
 

@@ -29,10 +29,10 @@ public enum HeatColor {
         return microsPerTick >= YELLOW.minMicros ? YELLOW : GREEN;
     }
 
-    /** The time with its unit, in milliseconds from the point where microseconds would round to 1000.0. */
+    /** The time with its unit, in milliseconds from the point where microseconds would round to 1000. */
     static String time(double microsPerTick) {
-        return microsPerTick < 999.95 ? String.format(Locale.ROOT, "%.1f µs/t", microsPerTick)
-                : String.format(Locale.ROOT, "%.2f ms/t", microsPerTick / 1_000.0);
+        return microsPerTick < 999.5 ? String.format(Locale.ROOT, "%.0f µs/t", microsPerTick)
+                : String.format(Locale.ROOT, "%.1f ms/t", microsPerTick / 1_000.0);
     }
 
     public int rgb() {

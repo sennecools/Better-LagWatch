@@ -392,6 +392,22 @@ class SamplerTest {
         assertThrows(UnsupportedOperationException.class, () -> stats.services().clear());
     }
 
+    @Test
+    void gridRowsDisplayTheNetworkAndKeepTheirRawPivotName() {
+        Sampler.start(spot -> true);
+        Sampler.gridStats(A, 869, 0, 0);
+        Sampler.record(A, "ae2_grid", "[AE2 Grid] ae2:controller", "ae2", "", 4_000);
+        Sampler.gridStats(B, -1, 0, 0);
+        grid(B, "", 3_000);
+        grid(NETHER_A, "", 2_000);
+        block(A, 1_000);
+
+        List<Row> rows = finish();
+        assertEquals(List.of("ME Network (869 nodes)", "ME Network", "ME Network", "furnace"),
+                rows.stream().map(Row::displayName).toList());
+        assertEquals("[AE2 Grid] ae2:controller", rows.getFirst().name());
+    }
+
     private static void grid(Spot spot, String side, long nanos) {
         Sampler.record(spot, "ae2_grid", "[AE2 Grid]", "ae2", side, nanos);
     }

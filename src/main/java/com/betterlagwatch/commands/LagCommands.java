@@ -20,6 +20,7 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
@@ -42,6 +43,7 @@ import static net.minecraft.commands.Commands.literal;
 
 public final class LagCommands {
     static final int MAX_LISTED = 10;
+    static final int MAX_FINDINGS = 5;
     static final int ADMIN_LEVEL = 2;
     private static final int DEFAULT_SECONDS = 8;
     private static final int MAX_SECONDS = 120;
@@ -94,15 +96,23 @@ public final class LagCommands {
         List<Row> rows = visible(report.rows(), admin, owned).toList();
         switch (view) {
             case "top" -> {
+                List<Diagnostics.Finding> findings = findings(report, rows, admin);
+                lines.addAll(ranked(findings.stream(), rows, admin));
+                findings.stream().filter(finding -> !measured(finding)).forEach(finding -> {
+                    lines.add(Component.literal("Server: ").withStyle(ChatFormatting.GOLD).append(title(finding)));
+                    lines.addAll(fix(finding));
+                });
                 rows.stream().limit(MAX_LISTED).forEach(row -> lines.add(line(row, report.mspt(), admin)));
-                Diagnostics.hints(rows, report.ticks()).forEach(hint -> lines.add(gray("Hint: " + hint)));
             }
-            case "ae2" -> rows.stream().filter(row -> row.kind().startsWith("ae2_")).limit(MAX_LISTED).forEach(row -> {
-                lines.add(line(row, report.mspt(), admin));
-                if (row.grid() != null) {
-                    lines.addAll(details(row.grid()));
-                }
-            });
+            case "ae2" -> {
+                lines.addAll(ranked(findings(report, rows, admin).stream().filter(Diagnostics.Finding::ae2), rows, admin));
+                rows.stream().filter(row -> row.kind().startsWith("ae2_")).limit(MAX_LISTED).forEach(row -> {
+                    lines.add(line(row, report.mspt(), admin));
+                    if (row.grid() != null) {
+                        lines.addAll(details(row.grid()));
+                    }
+                });
+            }
             case "chunks" -> chunks(rows.stream()).stream().limit(MAX_LISTED)
                     .forEach(chunk -> lines.add(line(chunk, admin)));
             default -> throw new IllegalArgumentException("Unknown view: " + view);
@@ -111,6 +121,60 @@ public final class LagCommands {
             lines.add(gray("Nothing measured here."));
         }
         return lines;
+    }
+
+    // Findings aggregate rows and the server-wide timeline, so players get them computed from their own rows only.
+    private static List<Diagnostics.Finding> findings(Report report, List<Row> visible, boolean admin) {
+        return Diagnostics.findings(admin ? report : new Report(report.timestamp(), report.scope(), report.ticks(),
+                report.mspt(), report.tps(), report.heapBytes(), report.gcMillis(), visible));
+    }
+
+    private static boolean measured(Diagnostics.Finding finding) {
+        return finding.impactUs() > 0;
+    }
+
+    private static List<Component> ranked(Stream<Diagnostics.Finding> findings, List<Row> visible, boolean admin) {
+        List<Diagnostics.Finding> top = findings.filter(LagCommands::measured).limit(MAX_FINDINGS).toList();
+        List<Component> lines = new ArrayList<>();
+        for (int i = 0; i < top.size(); i++) {
+            lines.add(line(i + 1, top.get(i), visible, admin));
+            lines.addAll(fix(top.get(i)));
+        }
+        return lines;
+    }
+
+    private static List<Component> fix(Diagnostics.Finding finding) {
+        return finding.fix().isEmpty() ? List.of() : List.of(gray("  Fix: " + finding.fix()));
+    }
+
+    private static Component title(Diagnostics.Finding finding) {
+        String details = Stream.of(finding.why(), labelled("Owner: ", finding.owner()))
+                .filter(part -> !part.isEmpty()).collect(Collectors.joining("\n"));
+        return Component.literal(finding.title() + labelled(" @ ", finding.location())).withStyle(style -> {
+            Style white = style.withColor(ChatFormatting.WHITE);
+            return details.isEmpty() ? white
+                    : white.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(details)));
+        });
+    }
+
+    private static Component line(int rank, Diagnostics.Finding finding, List<Row> visible, boolean admin) {
+        MutableComponent text = Component.literal(String.format(Locale.ROOT, "#%d %.1f µs (%.1f%%) ",
+                rank, finding.impactUs(), finding.percentOfTick())).withStyle(ChatFormatting.RED);
+        text.append(title(finding));
+        if (finding.tp().isEmpty()) {
+            return text;
+        }
+        if (admin) {
+            text.append(button(" [TP]", finding.tp(), ChatFormatting.AQUA));
+            text.append(button(" [Copy TP]", finding.tp(), ChatFormatting.AQUA, ClickEvent.Action.COPY_TO_CLIPBOARD));
+        }
+        visible.stream().filter(row -> row.tp().equals(finding.tp())).findFirst()
+                .ifPresent(row -> text.append(highlightButton(row.spot())));
+        return text;
+    }
+
+    private static String labelled(String label, String value) {
+        return value.isEmpty() ? "" : label + value;
     }
 
     // A grid can span several claims, so its total would reveal other players' load.
@@ -140,9 +204,12 @@ public final class LagCommands {
                 + "\nOwner: " + Objects.requireNonNullElse(row.owner(), "none");
         MutableComponent text = Component.literal(String.format(Locale.ROOT, "%.1f µs (%.1f%%) ",
                 row.micros(), row.percent(mspt))).withStyle(ChatFormatting.YELLOW);
-        text.append(Component.literal(row.name() + " @ " + place(row.spot())).withStyle(style -> style
+        text.append(Component.literal(row.displayName() + " @ " + place(row.spot())).withStyle(style -> style
                 .withColor(ChatFormatting.WHITE)
                 .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(details)))));
+        if (row.kind().equals(GRID)) {
+            text.append(gray(" pivot " + row.name()));
+        }
         return buttons(text, row, admin);
     }
 
@@ -182,12 +249,20 @@ public final class LagCommands {
         if (admin) {
             text.append(button(" [TP]", row.tp(), ChatFormatting.AQUA));
         }
-        return text.append(button(" [Highlight]", "/lagwatch highlight " + place(row.spot()), ChatFormatting.GREEN));
+        return text.append(highlightButton(row.spot()));
+    }
+
+    private static Component highlightButton(Spot spot) {
+        return button(" [Highlight]", "/lagwatch highlight " + place(spot), ChatFormatting.GREEN);
     }
 
     private static Component button(String label, String command, ChatFormatting color) {
+        return button(label, command, color, ClickEvent.Action.RUN_COMMAND);
+    }
+
+    private static Component button(String label, String command, ChatFormatting color, ClickEvent.Action action) {
         return Component.literal(label).withStyle(style -> style.withColor(color)
-                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))
+                .withClickEvent(new ClickEvent(action, command))
                 .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(command))));
     }
 
@@ -278,7 +353,7 @@ public final class LagCommands {
             return 0;
         }
         Highlights.show(player, spot, row.get().micros());
-        source.sendSuccess(() -> Component.literal("Highlighted " + row.get().name() + " @ " + place(spot)), false);
+        source.sendSuccess(() -> Component.literal("Highlighted " + row.get().displayName() + " @ " + place(spot)), false);
         return 1;
     }
 }
