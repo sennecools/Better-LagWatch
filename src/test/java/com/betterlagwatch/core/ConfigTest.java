@@ -12,6 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ConfigTest {
@@ -27,7 +28,8 @@ class ConfigTest {
         Config config = Config.load(file);
 
         assertEquals(new Config("Minecraft Server", "", 45, 10, 8, 300, 5, 120), config);
-        assertEquals(8, JsonParser.parseString(Files.readString(file)).getAsJsonObject().size());
+        assertEquals(new Config.WebUi(true, "127.0.0.1", 8790, ""), config.webUi());
+        assertEquals(9, JsonParser.parseString(Files.readString(file)).getAsJsonObject().size());
         assertEquals(config, Config.load(file));
         try (var files = Files.list(file.getParent())) {
             assertEquals(List.of(file), files.toList());
@@ -39,10 +41,13 @@ class ConfigTest {
         Path file = directory.resolve("betterlagwatch.json");
         Files.writeString(file, """
                 {"serverName": " ATM10 ", "webhookUrl": "%s", "thresholdMs": 47.5, "sustainedSeconds": 11,
-                 "autoSeconds": 12, "alertCooldownSeconds": 13, "scanSeconds": 14, "scanCooldownSeconds": 15}
+                 "autoSeconds": 12, "alertCooldownSeconds": 13, "scanSeconds": 14, "scanCooldownSeconds": 15,
+                 "webUi": {"enabled": false, "bindHost": " 0.0.0.0 ", "port": 9000,
+                           "publicBaseUrl": "https://lag.example.com/watch/"}}
                 """.formatted(WEBHOOK));
 
-        assertEquals(new Config("ATM10", WEBHOOK, 47.5, 11, 12, 13, 14, 15), Config.load(file));
+        assertEquals(new Config("ATM10", WEBHOOK, 47.5, 11, 12, 13, 14, 15,
+                new Config.WebUi(false, "0.0.0.0", 9000, "https://lag.example.com/watch")), Config.load(file));
     }
 
     @Test
@@ -118,6 +123,71 @@ class ConfigTest {
     void acceptsVersionedWebhook() {
         String url = "https://canary.discord.com/api/v10/webhooks/123/abc";
         assertFalse(Config.parse("{\"webhookUrl\": \"" + url + "\"}").webhookUrl().isEmpty());
+    }
+
+    @Test
+    void missingWebUiFieldsUseDefaults() {
+        assertEquals(new Config.WebUi(true, "127.0.0.1", 9000, ""), webUi("{\"port\": 9000}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "null", "true", "7", "\"on\"", "[]", "{}",
+        "{\"enabled\": \"false\", \"bindHost\": 7, \"port\": \"9000\", \"publicBaseUrl\": null}"
+    })
+    void wronglyTypedWebUiUsesDefaults(String value) {
+        assertEquals(Config.WebUi.DEFAULTS, webUi(value));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 1", "0, 1", "65535, 65535", "65536, 65535", "80.5, 8790"})
+    void boundsWebUiPort(String value, int expected) {
+        assertEquals(expected, webUi("{\"port\": " + value + "}").port());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"localhost", "lag.example.com", "192.168.1.5", "0.0.0.0", "::", "::1", "[::1]"})
+    void acceptsBindHost(String host) {
+        assertEquals(host, webUi("{\"bindHost\": \"" + host + "\"}").bindHost());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "  ", "localhost:80", "http://localhost", "user@localhost", "localhost/x", "a b", "999.0.0.1"
+    })
+    void invalidBindHostUsesDefault(String host) {
+        assertEquals("127.0.0.1", webUi("{\"bindHost\": \"" + host + "\"}").bindHost());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "https://lag.example.com, https://lag.example.com",
+        "http://192.168.1.5:8790/, http://192.168.1.5:8790",
+        "https://example.com/lag//, https://example.com/lag"
+    })
+    void acceptsPublicBaseUrlWithoutTrailingSlash(String url, String expected) {
+        assertEquals(expected, webUi("{\"publicBaseUrl\": \"" + url + "\"}").publicBaseUrl());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "lag.example.com",
+        "ftp://example.com",
+        "javascript:alert(1)",
+        "https://",
+        "https://user:pass@example.com",
+        "https://example.com:0",
+        "https://example.com:65536",
+        "https://example.com?a=b",
+        "https://example.com#top",
+        "not a url"
+    })
+    void rejectsInvalidPublicBaseUrl(String url) {
+        assertEquals("", webUi("{\"publicBaseUrl\": \"" + url + "\"}").publicBaseUrl());
+    }
+
+    private static Config.WebUi webUi(String value) {
+        return Config.parse("{\"webUi\": " + value + "}").webUi();
     }
 
     private static String allNumbers(String value) {

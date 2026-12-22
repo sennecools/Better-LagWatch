@@ -26,7 +26,8 @@ public record Config(
         int autoSeconds,
         int alertCooldownSeconds,
         int scanSeconds,
-        int scanCooldownSeconds) {
+        int scanCooldownSeconds,
+        WebUi webUi) {
     static final Config DEFAULTS = new Config("Minecraft Server", "", 45, 10, 8, 300, 5, 120);
 
     private static final Logger LOGGER = LoggerFactory.getLogger("BetterLagWatch");
@@ -34,8 +35,26 @@ public record Config(
     private static final String FILE_NAME = "betterlagwatch.json";
     private static final int MAX_NAME_LENGTH = 100;
     private static final int MAX_COOLDOWN_SECONDS = 86_400;
+    private static final int MAX_PORT = 65_535;
     private static final Set<String> WEBHOOK_HOSTS =
             Set.of("discord.com", "canary.discord.com", "ptb.discord.com", "discordapp.com");
+
+    public record WebUi(boolean enabled, String bindHost, int port, String publicBaseUrl) {
+        static final WebUi DEFAULTS = new WebUi(true, "127.0.0.1", 8790, "");
+    }
+
+    public Config(
+            String serverName,
+            String webhookUrl,
+            double thresholdMs,
+            int sustainedSeconds,
+            int autoSeconds,
+            int alertCooldownSeconds,
+            int scanSeconds,
+            int scanCooldownSeconds) {
+        this(serverName, webhookUrl, thresholdMs, sustainedSeconds, autoSeconds, alertCooldownSeconds,
+                scanSeconds, scanCooldownSeconds, WebUi.DEFAULTS);
+    }
 
     public static Config load() {
         return load(FMLPaths.CONFIGDIR.get().resolve(FILE_NAME));
@@ -71,7 +90,8 @@ public record Config(
                 integer(object, "autoSeconds", DEFAULTS.autoSeconds, 1, 60),
                 integer(object, "alertCooldownSeconds", DEFAULTS.alertCooldownSeconds, 0, MAX_COOLDOWN_SECONDS),
                 integer(object, "scanSeconds", DEFAULTS.scanSeconds, 1, 60),
-                integer(object, "scanCooldownSeconds", DEFAULTS.scanCooldownSeconds, 0, MAX_COOLDOWN_SECONDS));
+                integer(object, "scanCooldownSeconds", DEFAULTS.scanCooldownSeconds, 0, MAX_COOLDOWN_SECONDS),
+                webUi(object));
     }
 
     private static void writeDefaults(Path file) throws IOException {
@@ -117,6 +137,78 @@ public record Config(
         } catch (URISyntaxException e) {
             return false;
         }
+    }
+
+    private static WebUi webUi(JsonObject object) {
+        JsonElement element = object.get("webUi");
+        if (element == null) {
+            return WebUi.DEFAULTS;
+        }
+        if (!element.isJsonObject()) {
+            LOGGER.warn("Config webUi must be an object, using the defaults");
+            return WebUi.DEFAULTS;
+        }
+        JsonObject webUi = element.getAsJsonObject();
+        return new WebUi(
+                bool(webUi, "enabled", WebUi.DEFAULTS.enabled),
+                bindHost(webUi),
+                integer(webUi, "port", WebUi.DEFAULTS.port, 1, MAX_PORT),
+                publicBaseUrl(webUi));
+    }
+
+    private static String bindHost(JsonObject webUi) {
+        String value = string(webUi, "bindHost", WebUi.DEFAULTS.bindHost);
+        if (isHost(value)) {
+            return value;
+        }
+        LOGGER.warn("Config bindHost must be a host name or IP address, using {}", WebUi.DEFAULTS.bindHost);
+        return WebUi.DEFAULTS.bindHost;
+    }
+
+    private static boolean isHost(String value) {
+        try {
+            String host = new URI("http", null, value, -1, null, null, null).getHost();
+            return value.equals(host) || ("[" + value + "]").equals(host);
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    private static String publicBaseUrl(JsonObject webUi) {
+        String value = string(webUi, "publicBaseUrl", WebUi.DEFAULTS.publicBaseUrl);
+        if (value.isEmpty() || isBaseUrl(value)) {
+            return value.replaceFirst("/+$", "");
+        }
+        LOGGER.warn("Config publicBaseUrl must be an http or https URL without credentials, query or fragment, "
+                + "ignoring it");
+        return WebUi.DEFAULTS.publicBaseUrl;
+    }
+
+    private static boolean isBaseUrl(String value) {
+        try {
+            URI uri = new URI(value);
+            return ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))
+                    && uri.getHost() != null
+                    && uri.getUserInfo() == null
+                    && uri.getPort() != 0
+                    && uri.getPort() <= MAX_PORT
+                    && uri.getQuery() == null
+                    && uri.getFragment() == null;
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    private static boolean bool(JsonObject object, String key, boolean fallback) {
+        JsonElement element = object.get(key);
+        if (element == null) {
+            return fallback;
+        }
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
+            LOGGER.warn("Config {} must be true or false, using {}", key, fallback);
+            return fallback;
+        }
+        return element.getAsBoolean();
     }
 
     private static String string(JsonObject object, String key, String fallback) {

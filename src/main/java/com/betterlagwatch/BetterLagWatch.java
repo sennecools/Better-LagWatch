@@ -2,6 +2,7 @@ package com.betterlagwatch;
 
 import com.betterlagwatch.commands.Highlights;
 import com.betterlagwatch.commands.LagCommands;
+import com.betterlagwatch.commands.Overlay;
 import com.betterlagwatch.core.Config;
 import com.betterlagwatch.core.Cooldowns;
 import com.betterlagwatch.core.Session;
@@ -11,7 +12,9 @@ import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Sampler;
 import com.betterlagwatch.report.Exports;
+import com.betterlagwatch.web.WebServer;
 import com.mojang.logging.LogUtils;
+import java.io.IOException;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Path;
@@ -25,6 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,6 +39,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -57,6 +62,7 @@ public final class BetterLagWatch {
         IEventBus events = NeoForge.EVENT_BUS;
         events.addListener((RegisterCommandsEvent event) -> LagCommands.register(event.getDispatcher()));
         events.addListener((ServerStartingEvent event) -> engine = new Engine(event.getServer(), Config.load()));
+        events.addListener(BetterLagWatch::started);
         events.addListener(EventPriority.HIGHEST, BetterLagWatch::beforeTick);
         events.addListener(EventPriority.LOWEST, BetterLagWatch::afterTick);
         events.addListener(BetterLagWatch::loggedOut);
@@ -81,6 +87,12 @@ public final class BetterLagWatch {
             return null;
         }
         return admin ? engine.latestWorld : engine.latestByPlayer.get(player.getUUID());
+    }
+
+    private static void started(ServerStartedEvent event) {
+        if (engine != null) {
+            engine.startWeb();
+        }
     }
 
     private static void beforeTick(ServerTickEvent.Pre event) {
@@ -118,6 +130,7 @@ public final class BetterLagWatch {
         private final ExecutorService exports = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().name("BetterLagWatch export").daemon().factory());
 
+        private WebServer web;
         private Report latestWorld;
         private Session session;
         private boolean autoPending;
@@ -127,6 +140,18 @@ public final class BetterLagWatch {
             this.server = server;
             this.config = config;
             this.watchdog = new Watchdog(config);
+        }
+
+        private void startWeb() {
+            if (!config.webUi().enabled()) {
+                return;
+            }
+            try {
+                web = WebServer.start(server.getWorldPath(LevelResource.ROOT), config.webUi());
+                LOGGER.info("Lag report dashboard is available at {}", web.url());
+            } catch (IOException | RuntimeException e) {
+                LOGGER.error("Could not start the lag report dashboard, continuing without it", e);
+            }
         }
 
         private String scan(ServerPlayer player) {
@@ -203,6 +228,10 @@ public final class BetterLagWatch {
             export(report);
             player.sendSystemMessage(Component.literal("Claim scan finished.").withStyle(ChatFormatting.GREEN));
             LagCommands.show(player, report, "top", false);
+            if (player.hasPermissions(ADMIN_PERMISSION)) {
+                sendDashboardLink(player);
+            }
+            Overlay.finished(player, report, false);
         }
 
         private void notifyAdmins(Report report) {
@@ -214,7 +243,19 @@ public final class BetterLagWatch {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 if (player.hasPermissions(ADMIN_PERMISSION)) {
                     player.sendSystemMessage(message);
+                    sendDashboardLink(player);
+                    Overlay.finished(player, report, true);
                 }
+            }
+        }
+
+        private void sendDashboardLink(ServerPlayer admin) {
+            if (web != null) {
+                String url = web.url();
+                admin.sendSystemMessage(Component.literal("Open dashboard: " + url).withStyle(style -> style
+                        .withColor(ChatFormatting.AQUA)
+                        .withUnderlined(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))));
             }
         }
 
@@ -237,12 +278,18 @@ public final class BetterLagWatch {
             }
             latestByPlayer.remove(player.getUUID());
             Highlights.clear(player);
+            Overlay.logout(player);
         }
 
         private void close() {
             session = null;
             Sampler.cancel();
             Highlights.reset();
+            Overlay.reset();
+            if (web != null) {
+                web.close();
+                web = null;
+            }
             exports.shutdown();
             try {
                 if (!exports.awaitTermination(EXPORT_STOP_SECONDS, TimeUnit.SECONDS)) {

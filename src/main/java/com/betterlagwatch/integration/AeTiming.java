@@ -18,13 +18,15 @@ import org.slf4j.LoggerFactory;
 
 public final class AeTiming {
     private static final Logger LOGGER = LoggerFactory.getLogger(AeTiming.class);
+    private static final String GRID_KIND = "ae2_grid";
+    private static final String GRID_LABEL = "[AE2 Grid]";
 
     private AeTiming() {
     }
 
     public static void grid(Object grid, Operation<Void> original, Object... args) {
         Source source = Ae.API == null ? null : Ae.API.pivot(grid);
-        time("ae2_grid", source, original, args);
+        time(GRID_KIND, source, original, args);
     }
 
     public static Object node(Object tracker, Operation<Object> original, Object... args) {
@@ -32,7 +34,7 @@ public final class AeTiming {
         return time("ae2_node", source, original, args);
     }
 
-    private static <T> T time(String kind, Source source, Operation<T> original, Object... args) {
+    static <T> T time(String kind, Source source, Operation<T> original, Object... args) {
         if (source == null) {
             return original.call(args);
         }
@@ -40,11 +42,18 @@ public final class AeTiming {
         try {
             return original.call(args);
         } finally {
-            Sampler.record(source.spot(), kind, source.id().toString(), source.id().getNamespace(), source.side(), System.nanoTime() - start);
+            Sampler.record(source.spot(), kind, source.label(kind), source.id().getNamespace(), source.side(), System.nanoTime() - start);
         }
     }
 
-    private record Source(Spot spot, ResourceLocation id, String side) {
+    record Source(Spot spot, ResourceLocation id, String side, boolean cable) {
+        // Any node can be the pivot, so a grid row must not read as the cost of that one part.
+        String label(String kind) {
+            if (!kind.equals(GRID_KIND)) {
+                return id.toString();
+            }
+            return cable ? GRID_LABEL : GRID_LABEL + " " + id;
+        }
     }
 
     // Holder class: AE2 is only looked up once one of its mixins has fired.
@@ -115,7 +124,7 @@ public final class AeTiming {
             Object owner = (Object) nodeOwner.invokeExact(node);
             ServerLevel level = (ServerLevel) nodeLevel.invokeExact(node);
             if (owner instanceof BlockEntity host) {
-                return source(level, host, BuiltInRegistries.BLOCK.getKey(host.getBlockState().getBlock()), "");
+                return source(level, host, BuiltInRegistries.BLOCK.getKey(host.getBlockState().getBlock()), "", false);
             }
             if (!partType.isInstance(owner)) {
                 return null;
@@ -123,15 +132,17 @@ public final class AeTiming {
             BlockEntity host = (BlockEntity) partHost.invokeExact(owner);
             Direction side = (Direction) partSide.invokeExact(owner);
             ItemLike item = (ItemLike) partItem.invokeExact(owner);
-            return source(level, host, BuiltInRegistries.ITEM.getKey(item.asItem()), side == null ? "" : side.getName());
+            // Only the cable in the center of a cable bus has no side.
+            boolean cable = side == null;
+            return source(level, host, BuiltInRegistries.ITEM.getKey(item.asItem()), cable ? "" : side.getName(), cable);
         }
 
-        private static Source source(ServerLevel level, BlockEntity host, ResourceLocation id, String side) {
+        private static Source source(ServerLevel level, BlockEntity host, ResourceLocation id, String side, boolean cable) {
             if (host == null) {
                 return null;
             }
             BlockPos pos = host.getBlockPos();
-            return new Source(new Spot(level.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ()), id, side);
+            return new Source(new Spot(level.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ()), id, side, cable);
         }
 
         private static RuntimeException rethrow(Throwable e) {

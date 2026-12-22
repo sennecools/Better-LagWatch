@@ -39,10 +39,10 @@ import static net.minecraft.commands.Commands.literal;
 
 public final class LagCommands {
     static final int MAX_LISTED = 10;
-    private static final int ADMIN_LEVEL = 2;
+    static final int ADMIN_LEVEL = 2;
     private static final int DEFAULT_SECONDS = 8;
     private static final int MAX_SECONDS = 120;
-    private static final String GRID = "ae2_grid";
+    static final String GRID = "ae2_grid";
 
     private LagCommands() {
     }
@@ -75,6 +75,7 @@ public final class LagCommands {
                 .then(literal("top").executes(context -> view(context.getSource(), "top")))
                 .then(literal("ae2").executes(context -> view(context.getSource(), "ae2")))
                 .then(literal("chunks").executes(context -> view(context.getSource(), "chunks")))
+                .then(Overlay.command())
                 .then(atSpot("tp", LagCommands::teleport).requires(LagCommands::admin))
                 .then(atSpot("highlight", LagCommands::highlight)));
     }
@@ -160,7 +161,7 @@ public final class LagCommands {
         return spot.dim() + " " + spot.x() + " " + spot.y() + " " + spot.z();
     }
 
-    private static boolean admin(CommandSourceStack source) {
+    static boolean admin(CommandSourceStack source) {
         // An elevated /execute as source can deliver output to an unprivileged player.
         return source.hasPermission(ADMIN_LEVEL)
                 && (!(source.getEntity() instanceof ServerPlayer player) || player.hasPermissions(ADMIN_LEVEL));
