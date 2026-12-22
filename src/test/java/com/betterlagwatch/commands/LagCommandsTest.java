@@ -103,18 +103,19 @@ class LagCommandsTest {
         CommandNode<CommandSourceStack> root = dispatcher.getRoot().getChild("lagwatch");
 
         assertNotNull(root.getCommand());
-        assertEquals(Set.of("scan", "world", "top", "ae2", "chunks", "tp", "highlight", "overlay"),
+        assertEquals(Set.of("scan", "world", "top", "ae2", "chunks", "tp", "highlight", "overlay", "testalert"),
                 root.getChildren().stream().map(CommandNode::getName).collect(Collectors.toSet()));
     }
 
     @Test
-    void onlyWorldAndTeleportNeedPermission() {
+    void onlyWorldTeleportAndTestAlertNeedPermission() {
         for (String command : List.of("lagwatch", "lagwatch scan", "lagwatch top", "lagwatch ae2", "lagwatch chunks",
                 "lagwatch overlay", "lagwatch overlay on", "lagwatch overlay off", "lagwatch overlay clear",
                 "lagwatch highlight minecraft:overworld 1 2 3")) {
             assertTrue(runs(command, 0), command);
         }
-        for (String command : List.of("lagwatch world", "lagwatch world 5", "lagwatch tp minecraft:overworld 1 2 3")) {
+        for (String command : List.of("lagwatch world", "lagwatch world 5", "lagwatch testalert",
+                "lagwatch tp minecraft:overworld 1 2 3")) {
             assertFalse(runs(command, 1), command);
             assertTrue(runs(command, 2), command);
         }

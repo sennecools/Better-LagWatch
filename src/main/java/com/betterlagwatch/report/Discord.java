@@ -2,7 +2,6 @@ package com.betterlagwatch.report;
 
 import com.betterlagwatch.core.Config;
 import com.betterlagwatch.profiler.Report;
-import com.betterlagwatch.profiler.Row;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
@@ -13,47 +12,50 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.function.ToIntFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 
 public final class Discord {
-    static final int TOP = 5;
+    static final int TOP = 3;
+    static final double SEVERE_MSPT = 100.0;
+    static final int AMBER = 0xF39C12;
+    static final int RED = 0xE74C3C;
     private static final int MAX_TEXT = 100;
     private static final int MAX_COMMAND = 256;
-    private static final int COLOR = 0xE74C3C;
+    private static final Pattern ROLE_MENTION = Pattern.compile("<@&(\\d+)>");
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private Discord() {
     }
 
-    private record Chunk(String dim, int x, int z) {
-        static Chunk of(Row row) {
-            return new Chunk(row.spot().dim(), row.spot().x() >> 4, row.spot().z() >> 4);
-        }
+    /** Sends an automatic alert without a viewer link; blocks like the full variant. */
+    public static void send(Report report, Config config) {
+        send(report, config, "", false);
     }
 
-    /** Blocks until Discord answers or the timeout passes; never call from the server thread. */
-    public static void send(Report report, Config config) {
+    /** Blocks until Discord answers or times out, so never call it from the server thread; the report may be null for a test. */
+    public static boolean send(Report report, Config config, String viewerUrl, boolean test) {
         String url = config.webhookUrl();
         if (url.isBlank()) {
-            return;
+            return false;
         }
+        JsonObject payload = payload(report, config.serverName(), config.discordAlertMention(), viewerUrl, test);
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
             .timeout(TIMEOUT)
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(payload(report, config.serverName()).toString()))
+            .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
             .build();
         try (HttpClient client = HttpClient.newBuilder().connectTimeout(TIMEOUT).build()) {
             int status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
-            if (status / 100 != 2) {
-                LOGGER.warn("Lag alert rejected by Discord: HTTP {}", status);
+            if (status / 100 == 2) {
+                return true;
             }
+            LOGGER.warn("Lag alert rejected by Discord: HTTP {}", status);
         } catch (IOException e) {
             // Only the type: exception messages can carry the secret webhook URL.
             LOGGER.warn("Lag alert not sent: {}", e.getClass().getSimpleName());
@@ -61,62 +63,81 @@ public final class Discord {
             Thread.currentThread().interrupt();
             LOGGER.warn("Lag alert not sent: interrupted");
         }
+        return false;
     }
 
-    static JsonObject payload(Report report, String serverName) {
-        JsonArray fields = new JsonArray();
-        fields.add(field("Server", text(serverName, "Unnamed"), true));
-        fields.add(field("TPS", number(report.tps()), true));
-        fields.add(field("MSPT", number(report.mspt()), true));
-        topChunk(report.rows()).ifPresent(chunk -> fields.add(field("Top chunk", chunk, false)));
-        List<Row> rows = report.rows();
-        for (int i = 0; i < Math.min(TOP, rows.size()); i++) {
-            Row row = rows.get(i);
-            String value = "**" + text(row.name(), "Unknown") + "** (" + text(row.mod(), "unknown") + ")\n"
-                + "Owner: " + owner(row) + "\n```\n" + clip(row.tp(), MAX_COMMAND) + "\n```";
-            fields.add(field("#" + (i + 1) + " - " + millis(row.micros()), value, false));
-        }
-
-        JsonObject embed = new JsonObject();
-        embed.addProperty("title", "Sustained lag alert");
-        embed.addProperty("color", COLOR);
-        embed.addProperty("timestamp", Instant.ofEpochMilli(report.timestamp()).toString());
-        embed.add("fields", fields);
-
-        JsonArray embeds = new JsonArray();
-        embeds.add(embed);
-        JsonObject mentions = new JsonObject();
-        mentions.add("parse", new JsonArray());
+    static JsonObject payload(Report report, String serverName, String mention, String viewerUrl, boolean test) {
+        boolean severe = report != null && report.mspt() >= SEVERE_MSPT;
         JsonObject payload = new JsonObject();
+        JsonObject allowedMentions = new JsonObject();
+        allowedMentions.add("parse", new JsonArray());
+        if (severe && !test && "auto".equals(report.scope())) {
+            Matcher role = ROLE_MENTION.matcher(mention == null ? "" : mention.strip());
+            if (role.matches()) {
+                payload.addProperty("content", role.group());
+                JsonArray roles = new JsonArray();
+                roles.add(role.group(1));
+                allowedMentions.add("roles", roles);
+            }
+        }
+        payload.add("allowed_mentions", allowedMentions);
+        JsonArray embeds = new JsonArray();
+        embeds.add(embed(report, serverName, viewerUrl, test, severe));
         payload.add("embeds", embeds);
-        payload.add("allowed_mentions", mentions);
         return payload;
     }
 
-    private static Optional<String> topChunk(List<Row> rows) {
-        // An ae2_grid row already contains its ae2_node rows, and only the nodes sit in their real chunk.
-        Map<Chunk, List<Row>> chunks = rows.stream()
-            .filter(row -> !row.kind().equals("ae2_grid"))
-            .collect(Collectors.groupingBy(Chunk::of));
-        return chunks.entrySet().stream()
-            .max(Comparator.comparingDouble(entry -> micros(entry.getValue())))
-            .map(entry -> {
-                Chunk chunk = entry.getKey();
-                return text(chunk.dim(), "unknown") + " [" + chunk.x() + ", " + chunk.z() + "] - "
-                    + millis(micros(entry.getValue())) + "\nOwner: " + owner(entry.getValue().getFirst());
-            });
+    private static JsonObject embed(Report report, String serverName, String viewerUrl, boolean test, boolean severe) {
+        JsonObject embed = new JsonObject();
+        embed.addProperty("title", (test ? "[TEST] " : "") + "⚠️ Lag Alert — " + text(serverName, "Unnamed"));
+        embed.addProperty("color", severe ? RED : AMBER);
+        Instant time = report == null ? Instant.now() : Instant.ofEpochMilli(report.timestamp());
+        embed.addProperty("timestamp", time.toString());
+
+        StringBuilder description = new StringBuilder();
+        if (test) {
+            description.append("**This is a test alert, not a real lag warning.**\n");
+        }
+        if (report != null) {
+            List<Diagnostics.Finding> causes = Diagnostics.findings(report).stream()
+                .filter(finding -> finding.impactUs() > 0 && !finding.tp().isBlank())
+                .limit(TOP)
+                .toList();
+            description.append("Severity: **").append(severe ? "Severe" : "Warning").append("**\n");
+            if (causes.isEmpty()) {
+                description.append("No single measured cause stands out.\n");
+            }
+            embed.add("fields", fields(report, causes));
+        }
+        if (viewerUrl != null && !viewerUrl.isBlank()) {
+            embed.addProperty("url", viewerUrl.strip());
+            description.append("[Open the full lag report](<").append(viewerUrl.strip()).append(">)");
+        }
+        embed.addProperty("description", description.toString().strip());
+        return embed;
     }
 
-    private static double micros(List<Row> rows) {
-        return rows.stream().mapToDouble(Row::micros).sum();
+    private static JsonArray fields(Report report, List<Diagnostics.Finding> causes) {
+        JsonArray fields = new JsonArray();
+        fields.add(field("TPS", number(report.tps()), true));
+        fields.add(field("MSPT", number(report.mspt()), true));
+        fields.add(field("Loaded chunks", peak(report, Report.Point::chunks), true));
+        fields.add(field("Entities", peak(report, Report.Point::entities), true));
+        for (int i = 0; i < causes.size(); i++) {
+            Diagnostics.Finding cause = causes.get(i);
+            String name = (i + 1) + ". " + text(cause.simpleName(), "Unknown") + " — " + number(cause.impactUs() / 1000.0) + " ms/t";
+            String value = "**Owner/team:** " + text(cause.owner(), "Unclaimed")
+                + "\n**Why:** " + text(cause.simpleWhy(), "Unknown")
+                + "\n**Fix:** " + text(cause.simpleFix(), "Unknown")
+                + "\n```\n" + clip(cause.tp(), MAX_COMMAND) + "\n```";
+            fields.add(field(name, value, false));
+        }
+        return fields;
     }
 
-    private static String owner(Row row) {
-        return text(row.owner(), "Unclaimed");
-    }
-
-    private static String millis(double micros) {
-        return number(micros / 1000.0) + " ms/tick";
+    private static String peak(Report report, ToIntFunction<Report.Point> count) {
+        return report.timeline().isEmpty() ? "Unknown"
+            : String.format(Locale.ROOT, "%,d", report.timeline().stream().mapToInt(count).max().orElseThrow());
     }
 
     private static String number(double value) {

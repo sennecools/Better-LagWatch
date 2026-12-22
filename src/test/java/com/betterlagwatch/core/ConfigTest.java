@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ConfigTest {
     private static final String WEBHOOK = "https://discord.com/api/webhooks/123/abc_DEF-4";
+    private static final String ROLE_ID = "123456789012345678";
 
     @TempDir
     Path directory;
@@ -29,8 +30,10 @@ class ConfigTest {
 
         assertEquals(new Config("Minecraft Server", "", 45, 10, 8, 300, 5, 120, 60, 20,
                 new Config.WebUi(true, "127.0.0.1", 8790, "")), config);
-        assertEquals(11, JsonParser.parseString(Files.readString(file)).getAsJsonObject().size());
+        assertEquals(13, JsonParser.parseString(Files.readString(file)).getAsJsonObject().size());
         assertEquals(config, Config.load(file));
+        assertEquals("", config.discordAlertMention());
+        assertEquals(15, config.discordAlertCooldownMinutes());
         try (var files = Files.list(file.getParent())) {
             assertEquals(List.of(file), files.toList());
         }
@@ -40,16 +43,17 @@ class ConfigTest {
     void readsEveryField() throws IOException {
         Path file = directory.resolve("betterlagwatch.json");
         Files.writeString(file, """
-                {"serverName": " ATM10 ", "webhookUrl": "%s", "thresholdMs": 47.5, "sustainedSeconds": 11,
+                {"serverName": " ATM10 ", "discordWebhookUrl": "%s", "discordAlertMention": " <@&%s> ",
+                 "discordAlertCooldownMinutes": 18, "thresholdMs": 47.5, "sustainedSeconds": 11,
                  "autoSeconds": 12, "alertCooldownSeconds": 13, "scanSeconds": 14, "scanCooldownSeconds": 15,
                  "startupGraceSeconds": 16, "autoMinTicks": 17,
                  "webUi": {"enabled": false, "bindHost": " 0.0.0.0 ", "port": 9000,
                            "publicBaseUrl": "https://lag.example.com/watch/",
                            "publicViewerUrl": "https://view.example.com/", "uploadToken": " s3cret ",
                            "uploadUrl": "https://up.example.com/api/upload/?server=1"}}
-                """.formatted(WEBHOOK));
+                """.formatted(WEBHOOK, ROLE_ID));
 
-        assertEquals(new Config("ATM10", WEBHOOK, 47.5, 11, 12, 13, 14, 15, 16, 17,
+        assertEquals(new Config("ATM10", WEBHOOK, "<@&" + ROLE_ID + ">", 18, 47.5, 11, 12, 13, 14, 15, 16, 17,
                 new Config.WebUi(false, "0.0.0.0", 9000, "https://lag.example.com/watch", "https://view.example.com",
                         "https://up.example.com/api/upload/?server=1", "s3cret")), Config.load(file));
     }
@@ -138,7 +142,58 @@ class ConfigTest {
         "not a url"
     })
     void rejectsUnsafeWebhook(String url) {
-        assertEquals("", Config.parse("{\"webhookUrl\": \"" + url + "\"}").webhookUrl());
+        assertEquals("", Config.parse("{\"webhookUrl\": \"" + url + "\"}").discordWebhookUrl());
+        assertEquals("", Config.parse("{\"discordWebhookUrl\": \"" + url + "\"}").discordWebhookUrl());
+    }
+
+    @Test
+    void legacyWebhookKeyAndAccessorStillWork() {
+        Config config = Config.parse("{\"webhookUrl\": \"" + WEBHOOK + "\"}");
+
+        assertEquals(WEBHOOK, config.discordWebhookUrl());
+        assertEquals(WEBHOOK, config.webhookUrl());
+    }
+
+    @ParameterizedTest
+    @CsvSource({WEBHOOK + "9, " + WEBHOOK + "9", "'', ''", "not a url, ''"})
+    void discordWebhookKeyWinsOverLegacyKey(String url, String expected) {
+        String json = "{\"webhookUrl\": \"" + WEBHOOK + "\", \"discordWebhookUrl\": \"" + url + "\"}";
+
+        assertEquals(expected, Config.parse(json).discordWebhookUrl());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {ROLE_ID, "<@&" + ROLE_ID + ">", "  " + ROLE_ID + " "})
+    void normalizesRoleMention(String mention) {
+        assertEquals("<@&" + ROLE_ID + ">", mention("\"" + mention + "\""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "null", "123456789012345678", "\"\"", "\"@everyone\"", "\"@here\"", "\"<@123456789012345678>\"",
+        "\"<@&123456789012345678\"", "\"123456789012345678>\"", "\"<@&123>\"",
+        "\"<@&123456789012345678> @everyone\""
+    })
+    void rejectsAnythingButOneRoleMention(String value) {
+        assertEquals("", mention(value));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 0", "0, 0", "30, 30", "1441, 1440", "7.5, 15", "null, 15"})
+    void boundsDiscordAlertCooldown(String value, int expected) {
+        assertEquals(expected,
+                Config.parse("{\"discordAlertCooldownMinutes\": " + value + "}").discordAlertCooldownMinutes());
+    }
+
+    @Test
+    void olderConstructorsUseDiscordDefaults() {
+        Config.WebUi webUi = new Config.WebUi(false, "0.0.0.0", 9000, "", "https://view.example.com",
+                "https://up.example.com/upload", "s3cret");
+
+        assertEquals(new Config("S", WEBHOOK, "", 15, 45, 10, 8, 300, 5, 120, 60, 20, webUi),
+                new Config("S", WEBHOOK, 45, 10, 8, 300, 5, 120, 60, 20, webUi));
+        assertEquals(new Config("S", WEBHOOK, "", 15, 45, 10, 8, 300, 5, 120, 60, 20, Config.WebUi.DEFAULTS),
+                new Config("S", WEBHOOK, 45, 10, 8, 300, 5, 120));
     }
 
     @Test
@@ -234,6 +289,10 @@ class ConfigTest {
         assertFalse(webUi("{" + viewer + "}").uploads());
         assertFalse(webUi("{" + upload + "}").uploads());
         assertFalse(Config.WebUi.DEFAULTS.uploads());
+    }
+
+    private static String mention(String value) {
+        return Config.parse("{\"discordAlertMention\": " + value + "}").discordAlertMention();
     }
 
     private static Config.WebUi webUi(String value) {

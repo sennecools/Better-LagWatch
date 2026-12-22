@@ -14,13 +14,16 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import net.neoforged.fml.loading.FMLPaths;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public record Config(
         String serverName,
-        String webhookUrl,
+        String discordWebhookUrl,
+        String discordAlertMention,
+        int discordAlertCooldownMinutes,
         double thresholdMs,
         int sustainedSeconds,
         int autoSeconds,
@@ -30,14 +33,17 @@ public record Config(
         int startupGraceSeconds,
         int autoMinTicks,
         WebUi webUi) {
-    static final Config DEFAULTS = new Config("Minecraft Server", "", 45, 10, 8, 300, 5, 120, 60, 20, WebUi.DEFAULTS);
+    static final Config DEFAULTS = new Config(
+            "Minecraft Server", "", "", 15, 45, 10, 8, 300, 5, 120, 60, 20, WebUi.DEFAULTS);
 
     private static final Logger LOGGER = LoggerFactory.getLogger("BetterLagWatch");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final String FILE_NAME = "betterlagwatch.json";
     private static final int MAX_NAME_LENGTH = 100;
     private static final int MAX_COOLDOWN_SECONDS = 86_400;
+    private static final int MAX_COOLDOWN_MINUTES = MAX_COOLDOWN_SECONDS / 60;
     private static final int MAX_PORT = 65_535;
+    private static final Pattern ROLE = Pattern.compile("\\d{17,20}|<@&\\d{17,20}>");
     private static final Set<String> WEBHOOK_HOSTS =
             Set.of("discord.com", "canary.discord.com", "ptb.discord.com", "discordapp.com");
 
@@ -57,15 +63,37 @@ public record Config(
 
     public Config(
             String serverName,
-            String webhookUrl,
+            String discordWebhookUrl,
+            double thresholdMs,
+            int sustainedSeconds,
+            int autoSeconds,
+            int alertCooldownSeconds,
+            int scanSeconds,
+            int scanCooldownSeconds,
+            int startupGraceSeconds,
+            int autoMinTicks,
+            WebUi webUi) {
+        this(serverName, discordWebhookUrl, DEFAULTS.discordAlertMention, DEFAULTS.discordAlertCooldownMinutes,
+                thresholdMs, sustainedSeconds, autoSeconds, alertCooldownSeconds, scanSeconds, scanCooldownSeconds,
+                startupGraceSeconds, autoMinTicks, webUi);
+    }
+
+    public Config(
+            String serverName,
+            String discordWebhookUrl,
             double thresholdMs,
             int sustainedSeconds,
             int autoSeconds,
             int alertCooldownSeconds,
             int scanSeconds,
             int scanCooldownSeconds) {
-        this(serverName, webhookUrl, thresholdMs, sustainedSeconds, autoSeconds, alertCooldownSeconds,
+        this(serverName, discordWebhookUrl, thresholdMs, sustainedSeconds, autoSeconds, alertCooldownSeconds,
                 scanSeconds, scanCooldownSeconds, DEFAULTS.startupGraceSeconds, DEFAULTS.autoMinTicks, WebUi.DEFAULTS);
+    }
+
+    /** Legacy name of {@link #discordWebhookUrl()}. */
+    public String webhookUrl() {
+        return discordWebhookUrl;
     }
 
     public static Config load() {
@@ -97,6 +125,9 @@ public record Config(
         return new Config(
                 name(object),
                 webhook(object),
+                mention(object),
+                integer(object, "discordAlertCooldownMinutes", DEFAULTS.discordAlertCooldownMinutes,
+                        0, MAX_COOLDOWN_MINUTES),
                 number(object, "thresholdMs", DEFAULTS.thresholdMs, 1, 10_000),
                 integer(object, "sustainedSeconds", DEFAULTS.sustainedSeconds, 1, 3_600),
                 integer(object, "autoSeconds", DEFAULTS.autoSeconds, 1, 60),
@@ -131,11 +162,24 @@ public record Config(
     }
 
     private static String webhook(JsonObject object) {
-        String value = string(object, "webhookUrl", DEFAULTS.webhookUrl);
+        String key = object.has("discordWebhookUrl") ? "discordWebhookUrl" : "webhookUrl";
+        String value = string(object, key, DEFAULTS.discordWebhookUrl);
         if (value.isEmpty() || isDiscordWebhook(value)) {
             return value;
         }
-        LOGGER.warn("Config webhookUrl is not an https Discord webhook URL, webhook alerts are disabled");
+        LOGGER.warn("Config {} is not an https Discord webhook URL, webhook alerts are disabled", key);
+        return "";
+    }
+
+    private static String mention(JsonObject object) {
+        String value = string(object, "discordAlertMention", DEFAULTS.discordAlertMention);
+        if (value.isEmpty()) {
+            return value;
+        }
+        if (ROLE.matcher(value).matches()) {
+            return value.startsWith("<") ? value : "<@&" + value + ">";
+        }
+        LOGGER.warn("Config discordAlertMention must be a Discord role ID or <@&role ID>, alerts mention nobody");
         return "";
     }
 

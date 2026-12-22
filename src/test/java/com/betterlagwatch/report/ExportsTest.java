@@ -99,7 +99,7 @@ class ExportsTest {
 
     @Test
     void savesJsonWithEveryMetricAndRow(@TempDir Path root) throws IOException {
-        Exports.save(root, sample(), CONFIG, (report, config) -> { });
+        Exports.save(root, sample(), CONFIG);
 
         String text = Files.readString(reports(root).resolve("1970-01-01_00-00-00-000-world.json"));
         JsonObject json = JsonParser.parseString(text).getAsJsonObject();
@@ -130,7 +130,7 @@ class ExportsTest {
 
     @Test
     void savesMarkdownWithEachKind(@TempDir Path root) throws IOException {
-        Exports.save(root, sample(), CONFIG, (report, config) -> { });
+        Exports.save(root, sample(), CONFIG);
 
         String text = Files.readString(reports(root).resolve("1970-01-01_00-00-00-000-world.md"));
         for (String kind : List.of("ae2_grid", "ae2_node", "block", "id_part")) {
@@ -197,7 +197,7 @@ class ExportsTest {
     @ValueSource(strings = {"player", "unknown"})
     void otherReportsNeverExposeForceLoadedTeams(String scope, @TempDir Path root) throws IOException {
         Exports.save(root, forced(scope, List.of(new Report.ForcedTeam("Secret team", 120, OVERWORLD, 98_760, 64, 43_210))),
-                CONFIG, (report, config) -> { });
+                CONFIG);
 
         for (String extension : List.of(".json", ".md")) {
             String saved = Files.readString(reports(root).resolve("1970-01-01_00-00-00-000-" + scope + extension));
@@ -725,7 +725,7 @@ class ExportsTest {
 
     @Test
     void emptyReportStillExports(@TempDir Path root) {
-        Exports.save(root, new Report(0L, "player", 0, 0.0, 0.0, 0L, 0L, List.of()), CONFIG, (report, config) -> { });
+        Exports.save(root, new Report(0L, "player", 0, 0.0, 0.0, 0L, 0L, List.of()), CONFIG);
 
         assertTrue(Files.exists(reports(root).resolve("1970-01-01_00-00-00-000-player.json")));
         assertTrue(Files.exists(reports(root).resolve("1970-01-01_00-00-00-000-player.md")));
@@ -734,15 +734,5 @@ class ExportsTest {
     @Test
     void scopeCannotLeaveTheReportsDirectory() {
         assertEquals("1970-01-01_00-00-00-000-___x", Exports.fileName(report("../x", List.of())));
-    }
-
-    @Test
-    void webhookFiresForAutoOnly(@TempDir Path root) {
-        List<String> sent = new ArrayList<>();
-        for (String scope : List.of("world", "player", "auto")) {
-            Exports.save(root, report(scope, List.of(BLOCK)), CONFIG, (report, config) -> sent.add(report.scope()));
-        }
-
-        assertEquals(List.of("auto"), sent);
     }
 }

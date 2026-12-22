@@ -79,6 +79,9 @@ public final class LagCommands {
                         .then(argument("seconds", IntegerArgumentType.integer(1, MAX_SECONDS))
                                 .executes(context -> world(context.getSource(),
                                         IntegerArgumentType.getInteger(context, "seconds")))))
+                .then(literal("testalert")
+                        .requires(LagCommands::admin)
+                        .executes(context -> testAlert(context.getSource())))
                 .then(literal("top").executes(context -> view(context.getSource(), "top")))
                 .then(literal("ae2").executes(context -> view(context.getSource(), "ae2")))
                 .then(literal("chunks").executes(context -> view(context.getSource(), "chunks")))
@@ -369,6 +372,16 @@ public final class LagCommands {
 
     private static int world(CommandSourceStack source, int seconds) {
         return reply(source, BetterLagWatch.world(source.getServer(), seconds));
+    }
+
+    private static int testAlert(CommandSourceStack source) {
+        return reply(source, BetterLagWatch.testAlert(sent -> {
+            if (sent) {
+                source.sendSuccess(() -> Component.literal("Test alert sent to Discord.").withStyle(ChatFormatting.GREEN), false);
+            } else {
+                source.sendFailure(Component.literal("Could not send the test alert to Discord. See the server log for the reason."));
+            }
+        }));
     }
 
     private static int reply(CommandSourceStack source, String status) {

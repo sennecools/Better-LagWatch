@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 public final class Exports {
@@ -49,10 +48,6 @@ public final class Exports {
     }
 
     public static void save(Path worldRoot, Report report, Config config) {
-        save(worldRoot, report, config, Discord::send);
-    }
-
-    static void save(Path worldRoot, Report report, Config config, BiConsumer<Report, Config> webhook) {
         Path directory = worldRoot.resolve("data").resolve("betterlagwatch").resolve("reports");
         String name = fileName(report);
         Breakdown breakdown = Breakdown.of(report);
@@ -62,9 +57,6 @@ public final class Exports {
             Files.writeString(directory.resolve(name + ".md"), markdown(report, breakdown, config.serverName()));
         } catch (IOException e) {
             LOGGER.error("Could not save lag report {} in {}", name, directory, e);
-        }
-        if ("auto".equals(report.scope())) {
-            webhook.accept(report, config);
         }
     }
 

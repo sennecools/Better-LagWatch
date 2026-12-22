@@ -13,6 +13,7 @@ import com.betterlagwatch.profiler.HotspotInspector;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Sampler;
+import com.betterlagwatch.report.DiscordAlerts;
 import com.betterlagwatch.report.Exports;
 import com.betterlagwatch.report.ReportUploader;
 import com.betterlagwatch.web.WebServer;
@@ -28,9 +29,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -86,6 +89,11 @@ public final class BetterLagWatch {
         return engine == null ? NOT_READY : engine.world(seconds);
     }
 
+    /** Sends a Discord test alert in the background, and returns the status to show in chat; the result arrives on the server thread. */
+    public static String testAlert(Consumer<Boolean> onServerThread) {
+        return engine == null ? "The server is not ready to send alerts yet." : engine.testAlert(onServerThread);
+    }
+
     /** The latest world or auto report for an admin, else the player's own latest report; null when there is none. */
     public static Report latest(ServerPlayer player, boolean admin) {
         if (engine == null) {
@@ -136,6 +144,7 @@ public final class BetterLagWatch {
                 Thread.ofPlatform().name("BetterLagWatch export").daemon().factory());
 
         private final ReportUploader uploader;
+        private final DiscordAlerts alerts;
 
         private WebServer web;
         private Report latestWorld;
@@ -148,6 +157,7 @@ public final class BetterLagWatch {
             this.config = config;
             this.watchdog = new Watchdog(config);
             this.uploader = config.webUi().uploads() ? new ReportUploader(config) : null;
+            this.alerts = new DiscordAlerts(config, uploader);
         }
 
         private void started() {
@@ -188,6 +198,29 @@ public final class BetterLagWatch {
             }
             session = Session.world(seconds);
             return "Scanning all dimensions for " + seconds + " s...";
+        }
+
+        private String testAlert(Consumer<Boolean> onServerThread) {
+            if (config.webhookUrl().isBlank()) {
+                return "No valid Discord webhook is configured, so there is nothing to test.";
+            }
+            CompletableFuture.supplyAsync(() -> alert(alerts::sendTest), exports)
+                    .thenAccept(sent -> server.executeIfPossible(() -> {
+                        if (engine == this) {
+                            onServerThread.accept(sent);
+                        }
+                    }));
+            return "Sending a test alert to Discord...";
+        }
+
+        private static boolean alert(BooleanSupplier sending) {
+            try {
+                return sending.getAsBoolean();
+            } catch (RuntimeException e) {
+                // Only the type: exception messages can carry the secret webhook URL.
+                LOGGER.error("Could not send the Discord alert: {}", e.getClass().getSimpleName());
+                return false;
+            }
         }
 
         private String busy() {
@@ -344,6 +377,7 @@ public final class BetterLagWatch {
                 } catch (RuntimeException e) {
                     LOGGER.error("Could not export the {} report", report.scope(), e);
                 }
+                alert(() -> alerts.send(report, System.nanoTime()));
             });
         }
 
