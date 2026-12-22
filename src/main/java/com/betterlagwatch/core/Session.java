@@ -1,5 +1,6 @@
 package com.betterlagwatch.core;
 
+import com.betterlagwatch.integration.ForceLoads;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Spot;
@@ -104,12 +105,14 @@ public final class Session {
                 .toList();
     }
 
+    /** Whole-world reports also capture the force-loaded chunks, so those must be made on the server thread. */
     public Report report(long timestamp, long heapBytes, long gcMillis, List<Row> rows) {
         if (samples.isEmpty()) {
             throw new IllegalStateException("Session has no measured ticks");
         }
         return new Report(timestamp, scope, ticks(), workNanos / NANOS_PER_MILLI / ticks(), tps(), heapBytes,
-                Math.max(0, gcMillis - startGcMillis), rows, timeline());
+                Math.max(0, gcMillis - startGcMillis), rows, timeline(),
+                player == null ? ForceLoads.capture() : List.of());
     }
 
     private double tps() {

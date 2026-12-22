@@ -1,10 +1,12 @@
 package com.betterlagwatch.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,9 +19,16 @@ class WatchdogTest {
     private static final int HYSTERESIS_BAND_MS = 55;
     private static final int LAG_MS = 80;
 
-    private final Watchdog watchdog = new Watchdog(
-            new Config("test", "", THRESHOLD_MS, SUSTAINED_SECONDS, 10, COOLDOWN_SECONDS, 10, 60));
+    private static final int GRACE_SECONDS = 60;
+    private static final int MIN_TICKS = 20;
+
+    private Watchdog watchdog = watchdog(0);
     private long now;
+
+    @BeforeEach
+    void start() {
+        watchdog.start(now);
+    }
 
     @Test
     void reportsHealthyDefaultsBeforeFirstTick() {
@@ -106,6 +115,66 @@ class WatchdogTest {
         assertEquals(1, run(5, LAG_MS));
         assertEquals(0, run(10, HEALTHY_MS));
         assertEquals(0, run(20, LAG_MS));
+    }
+
+    @Test
+    void neverFiresBeforeServerStarted() {
+        watchdog = watchdog(0);
+        assertEquals(0, run(COOLDOWN_SECONDS, LAG_MS));
+        assertEquals(0.0, watchdog.mspt());
+    }
+
+    @Test
+    void ignoresLagDuringStartupGrace() {
+        startWithGrace();
+        assertEquals(0, run(GRACE_SECONDS - 1, LAG_MS));
+        assertEquals(0.0, watchdog.mspt());
+        assertEquals(0, run(COOLDOWN_SECONDS, HEALTHY_MS));
+    }
+
+    @Test
+    void requiresFullSustainedLagAfterStartupGrace() {
+        startWithGrace();
+        long started = now;
+        runUntilFire(LAG_MS);
+        long elapsed = now - started;
+        assertTrue(elapsed >= seconds(GRACE_SECONDS + SUSTAINED_SECONDS));
+        assertTrue(elapsed < seconds(GRACE_SECONDS + SUSTAINED_SECONDS + 1));
+    }
+
+    @Test
+    void ignoresTickThatBeganDuringStartupGrace() {
+        startWithGrace();
+        run(GRACE_SECONDS - 1, HEALTHY_MS);
+        tick(30_000);
+        assertEquals(0.0, watchdog.mspt());
+        tick(HEALTHY_MS);
+        assertEquals(HEALTHY_MS, watchdog.mspt(), 1e-9);
+    }
+
+    @Test
+    void startupGraceSurvivesNanoTimeOverflow() {
+        now = Long.MAX_VALUE - seconds(5);
+        startWithGrace();
+        assertEquals(0, run(GRACE_SECONDS, LAG_MS));
+        assertTrue(now < 0);
+        assertEquals(1, run(SUSTAINED_SECONDS + 1, LAG_MS));
+    }
+
+    @Test
+    void autoScanNeedsMinimumTicks() {
+        assertFalse(watchdog.hasEnoughTicks(MIN_TICKS - 1));
+        assertTrue(watchdog.hasEnoughTicks(MIN_TICKS));
+    }
+
+    private static Watchdog watchdog(int graceSeconds) {
+        return new Watchdog(new Config("test", "", THRESHOLD_MS, SUSTAINED_SECONDS, 10, COOLDOWN_SECONDS, 10, 60,
+                graceSeconds, MIN_TICKS, Config.WebUi.DEFAULTS));
+    }
+
+    private void startWithGrace() {
+        watchdog = watchdog(GRACE_SECONDS);
+        watchdog.start(now);
     }
 
     private int run(int seconds, int tickMs) {

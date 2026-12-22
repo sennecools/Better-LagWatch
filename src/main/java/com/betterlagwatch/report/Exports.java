@@ -18,11 +18,13 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.DoubleSummaryStatistics;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
@@ -31,6 +33,7 @@ public final class Exports {
     static final int DETAILED_FINDINGS = 5;
     private static final double TICK_BUDGET_MS = 50.0;
     private static final String GRID_KIND = "ae2_grid";
+    private static final Set<String> ADMIN_SCOPES = Set.of("world", "auto");
     private static final String TARGET_SEPARATOR = " -> ";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Exports.class);
@@ -95,6 +98,13 @@ public final class Exports {
         JsonArray timeline = new JsonArray();
         report.timeline().forEach(point -> timeline.add(pointJson(point)));
         root.add("timeline", timeline);
+
+        List<Report.ForcedTeam> forcedTeams = forcedTeams(report);
+        if (!forcedTeams.isEmpty()) {
+            JsonArray teams = new JsonArray();
+            forcedTeams.forEach(team -> teams.add(teamJson(team)));
+            root.add("force_loaded_teams", teams);
+        }
 
         JsonArray mods = new JsonArray();
         for (Breakdown.Total<String> total : breakdown.mods()) {
@@ -163,6 +173,22 @@ public final class Exports {
         return entry;
     }
 
+    // Player reports only cover the player's own claims, so other teams must stay out of them.
+    private static List<Report.ForcedTeam> forcedTeams(Report report) {
+        return ADMIN_SCOPES.contains(report.scope()) ? report.forceLoadedTeams() : List.of();
+    }
+
+    private static JsonObject teamJson(Report.ForcedTeam team) {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("team", team.team());
+        entry.addProperty("count", team.count());
+        entry.addProperty("dim", team.dim());
+        entry.addProperty("x", team.x());
+        entry.addProperty("y", team.y());
+        entry.addProperty("z", team.z());
+        return entry;
+    }
+
     private static JsonObject gridJson(GridStats grid) {
         JsonObject services = new JsonObject();
         grid.services().forEach((name, micros) -> services.addProperty(name, round(micros)));
@@ -213,7 +239,7 @@ public final class Exports {
         out.append("## Summary\n\n");
         summary(out, report, breakdown, measured);
         findings(out, measured);
-        unmeasured(out, findings.stream().filter(finding -> !measured(finding)).toList());
+        unmeasured(out, findings.stream().filter(finding -> !measured(finding)).toList(), forcedTeams(report));
 
         out.append("\n## How to read this report\n\n");
         out.append("- ").append(TOTALS_NOTE).append('\n');
@@ -342,7 +368,7 @@ public final class Exports {
                         + " when the scan ended.";
     }
 
-    private static void unmeasured(StringBuilder out, List<Diagnostics.Finding> warnings) {
+    private static void unmeasured(StringBuilder out, List<Diagnostics.Finding> warnings, List<Report.ForcedTeam> forcedTeams) {
         if (warnings.isEmpty()) {
             return;
         }
@@ -351,6 +377,25 @@ public final class Exports {
             out.append("\n### ").append(cell(warning.title())).append("\n\n");
             detail(out, "Why", cell(warning.why()));
             detail(out, "What to change", cell(warning.fix()));
+            if (warning.title().contains(Diagnostics.LOADED_CHUNKS)) {
+                forcedTeams(out, forcedTeams);
+            }
+        }
+    }
+
+    private static void forcedTeams(StringBuilder out, List<Report.ForcedTeam> teams) {
+        if (teams.isEmpty()) {
+            return;
+        }
+        out.append("\n#### Force-loaded chunks by team (").append(Math.min(TOP_ROWS, teams.size())).append(" of ")
+                .append(teams.size()).append(")\n\n");
+        header(out, "Team", "Force-loaded chunks", "Dimension", "Position", "TP");
+        for (Report.ForcedTeam team : top(teams.stream()
+                .sorted(Comparator.comparingInt(Report.ForcedTeam::count).reversed()).toList())) {
+            boolean grounded = team.y() != null;
+            String position = team.x() + " " + (grounded ? team.y() : "?") + " " + team.z();
+            line(out, team.team(), String.valueOf(team.count()), team.dim(), position,
+                    grounded ? "/lagwatch tp " + team.dim() + " " + position : "");
         }
     }
 

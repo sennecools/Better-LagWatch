@@ -27,9 +27,9 @@ class ConfigTest {
 
         Config config = Config.load(file);
 
-        assertEquals(new Config("Minecraft Server", "", 45, 10, 8, 300, 5, 120), config);
-        assertEquals(new Config.WebUi(true, "127.0.0.1", 8790, ""), config.webUi());
-        assertEquals(9, JsonParser.parseString(Files.readString(file)).getAsJsonObject().size());
+        assertEquals(new Config("Minecraft Server", "", 45, 10, 8, 300, 5, 120, 60, 20,
+                new Config.WebUi(true, "127.0.0.1", 8790, "")), config);
+        assertEquals(11, JsonParser.parseString(Files.readString(file)).getAsJsonObject().size());
         assertEquals(config, Config.load(file));
         try (var files = Files.list(file.getParent())) {
             assertEquals(List.of(file), files.toList());
@@ -42,17 +42,36 @@ class ConfigTest {
         Files.writeString(file, """
                 {"serverName": " ATM10 ", "webhookUrl": "%s", "thresholdMs": 47.5, "sustainedSeconds": 11,
                  "autoSeconds": 12, "alertCooldownSeconds": 13, "scanSeconds": 14, "scanCooldownSeconds": 15,
+                 "startupGraceSeconds": 16, "autoMinTicks": 17,
                  "webUi": {"enabled": false, "bindHost": " 0.0.0.0 ", "port": 9000,
                            "publicBaseUrl": "https://lag.example.com/watch/"}}
                 """.formatted(WEBHOOK));
 
-        assertEquals(new Config("ATM10", WEBHOOK, 47.5, 11, 12, 13, 14, 15,
+        assertEquals(new Config("ATM10", WEBHOOK, 47.5, 11, 12, 13, 14, 15, 16, 17,
                 new Config.WebUi(false, "0.0.0.0", 9000, "https://lag.example.com/watch")), Config.load(file));
     }
 
     @Test
     void missingFieldsUseDefaults() {
         assertEquals(new Config("Minecraft Server", "", 45, 10, 8, 300, 9, 120), Config.parse("{\"scanSeconds\": 9}"));
+    }
+
+    @Test
+    void configFromBeforeStartupGraceKeepsItsValuesAndGetsNewDefaults() {
+        Config config = Config.parse(allNumbers("30"));
+
+        assertEquals(new Config("Minecraft Server", "", 30, 30, 30, 30, 30, 30), config);
+        assertEquals(60, config.startupGraceSeconds());
+        assertEquals(20, config.autoMinTicks());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 0, 1", "0, 0, 1", "1200, 1200, 1200", "3601, 3600, 1200", "7.5, 60, 20", "null, 60, 20"})
+    void boundsStartupGraceAndAutoMinTicks(String value, int graceSeconds, int minTicks) {
+        Config config = Config.parse("{\"startupGraceSeconds\": %1$s, \"autoMinTicks\": %1$s}".formatted(value));
+
+        assertEquals(graceSeconds, config.startupGraceSeconds());
+        assertEquals(minTicks, config.autoMinTicks());
     }
 
     @ParameterizedTest

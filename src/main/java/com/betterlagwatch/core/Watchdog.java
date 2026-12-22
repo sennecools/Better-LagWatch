@@ -12,6 +12,12 @@ public final class Watchdog {
     private final double thresholdMs;
     private final long sustainedNanos;
     private final long cooldownNanos;
+    private final long graceNanos;
+    private final int autoMinTicks;
+
+    private boolean started;
+    private long startedAt;
+    private boolean graceOver;
 
     private int next;
     private int size;
@@ -27,9 +33,23 @@ public final class Watchdog {
         thresholdMs = config.thresholdMs();
         sustainedNanos = TimeUnit.SECONDS.toNanos(config.sustainedSeconds());
         cooldownNanos = TimeUnit.SECONDS.toNanos(config.alertCooldownSeconds());
+        graceNanos = TimeUnit.SECONDS.toNanos(config.startupGraceSeconds());
+        autoMinTicks = config.autoMinTicks();
+    }
+
+    /** Starts the startup grace period; ticks that begin before it ends are ignored. */
+    public void start(long nowNanos) {
+        started = true;
+        startedAt = nowNanos;
     }
 
     public boolean tick(long nowNanos, long durationNanos) {
+        if (!graceOver) {
+            if (!started || nowNanos - durationNanos - startedAt < graceNanos) {
+                return false;
+            }
+            graceOver = true;
+        }
         push(durationNanos);
         double mspt = mspt();
 
@@ -54,6 +74,10 @@ public final class Watchdog {
         coolingDown = true;
         firedAt = nowNanos;
         return true;
+    }
+
+    public boolean hasEnoughTicks(int ticks) {
+        return ticks >= autoMinTicks;
     }
 
     public double mspt() {

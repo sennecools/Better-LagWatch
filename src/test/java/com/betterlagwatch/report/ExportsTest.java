@@ -168,6 +168,76 @@ class ExportsTest {
                 json.get("timeline"));
     }
 
+    private static Report forced(String scope, List<Report.ForcedTeam> teams) {
+        return new Report(0L, scope, 200, 50.0, 20.0, 0L, 0L, List.of(BLOCK),
+                List.of(new Report.Point(50.0, 20.0, 0, 9_000)), teams);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"world", "auto"})
+    void adminReportsListForceLoadedTeams(String scope) {
+        Report report = forced(scope, List.of(new Report.ForcedTeam("Small", 3, OVERWORLD, 8, 64, 8),
+                new Report.ForcedTeam("Big|Team", 120, "minecraft:the_nether", -24, 70, 40)));
+
+        assertEquals(JsonParser.parseString("""
+                [{"team":"Small","count":3,"dim":"minecraft:overworld","x":8,"y":64,"z":8},
+                {"team":"Big|Team","count":120,"dim":"minecraft:the_nether","x":-24,"y":70,"z":40}]"""),
+                json(report).get("force_loaded_teams"));
+        String markdown = Exports.markdown(report, Breakdown.of(report), "Test server");
+        int section = markdown.indexOf("### 9000 loaded chunks");
+        int table = markdown.indexOf("#### Force-loaded chunks by team (2 of 2)");
+        assertTrue(section >= 0 && section < table && table < markdown.indexOf("## How to read this report"));
+        assertTrue(markdown.contains("""
+                | Big\\|Team | 120 | minecraft:the_nether | -24 70 40 | /lagwatch tp minecraft:the_nether -24 70 40 |
+                | Small | 3 | minecraft:overworld | 8 64 8 | /lagwatch tp minecraft:overworld 8 64 8 |
+                """));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"player", "unknown"})
+    void otherReportsNeverExposeForceLoadedTeams(String scope, @TempDir Path root) throws IOException {
+        Exports.save(root, forced(scope, List.of(new Report.ForcedTeam("Secret team", 120, OVERWORLD, 98_760, 64, 43_210))),
+                CONFIG, (report, config) -> { });
+
+        for (String extension : List.of(".json", ".md")) {
+            String saved = Files.readString(reports(root).resolve("1970-01-01_00-00-00-000-" + scope + extension));
+            assertTrue(saved.contains("9000 loaded chunks"));
+            for (String hidden : List.of("force_loaded_teams", "Force-loaded chunks by team", "Secret team", "98760", "43210")) {
+                assertFalse(saved.contains(hidden), hidden);
+            }
+        }
+    }
+
+    @Test
+    void forceLoadedTeamsAreLeftOutWhenThereAreNone() {
+        Report report = forced("world", List.of());
+
+        assertFalse(json(report).has("force_loaded_teams"));
+        assertFalse(Exports.markdown(report, Breakdown.of(report), "Test server").contains("Force-loaded chunks by team"));
+    }
+
+    @Test
+    void forceLoadedTeamWithoutGroundHasNoHeightOrTeleport() {
+        Report report = forced("world", List.of(new Report.ForcedTeam("Void", 7, "minecraft:the_end", -24, null, 40)));
+
+        assertEquals(JsonParser.parseString("""
+                [{"team":"Void","count":7,"dim":"minecraft:the_end","x":-24,"z":40}]"""), json(report).get("force_loaded_teams"));
+        assertTrue(Exports.markdown(report, Breakdown.of(report), "Test server")
+                .contains("| Void | 7 | minecraft:the_end | -24 ? 40 | - |\n"));
+    }
+
+    @Test
+    void markdownLimitsForceLoadedTeamsToTheLargest() {
+        Report report = forced("world", IntStream.rangeClosed(1, 25)
+                .mapToObj(i -> new Report.ForcedTeam("Team" + i, i, OVERWORLD, i * 16, 64, 0)).toList());
+        String markdown = Exports.markdown(report, Breakdown.of(report), "Test server");
+
+        assertTrue(markdown.contains("#### Force-loaded chunks by team (20 of 25)"));
+        assertTrue(markdown.contains("| Team6 | 6 |"));
+        assertFalse(markdown.contains("| Team5 | 5 |"));
+        assertEquals(25, json(report).getAsJsonArray("force_loaded_teams").size());
+    }
+
     @Test
     void jsonDiagnosticsMatchTheRankedFindings() {
         Report report = detailed();

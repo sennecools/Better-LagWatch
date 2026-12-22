@@ -94,7 +94,7 @@ public final class BetterLagWatch {
 
     private static void started(ServerStartedEvent event) {
         if (engine != null) {
-            engine.startWeb();
+            engine.started();
         }
     }
 
@@ -143,6 +143,11 @@ public final class BetterLagWatch {
             this.server = server;
             this.config = config;
             this.watchdog = new Watchdog(config);
+        }
+
+        private void started() {
+            startWeb();
+            watchdog.start(System.nanoTime());
         }
 
         private void startWeb() {
@@ -203,7 +208,7 @@ public final class BetterLagWatch {
             if (watchdog.tick(now, now - tickStartNanos)) {
                 autoPending = true;
             }
-            if (session != null && session.started() && sample(now)) {
+            if (session != null && session.started() && sample(now) && hasEnoughTicks()) {
                 finish();
             }
             Highlights.tick(server);
@@ -219,6 +224,11 @@ public final class BetterLagWatch {
                 chunks += level.getChunkSource().getLoadedChunksCount();
             }
             return session.tick(tickStartNanos, tickEndNanos, entities, chunks);
+        }
+
+        // Severe lag can fill the time limit with a handful of ticks, so an auto scan keeps running until it has enough.
+        private boolean hasEnoughTicks() {
+            return !session.scope().equals("auto") || watchdog.hasEnoughTicks(session.ticks());
         }
 
         private void finish() {

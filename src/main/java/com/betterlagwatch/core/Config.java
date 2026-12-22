@@ -27,8 +27,10 @@ public record Config(
         int alertCooldownSeconds,
         int scanSeconds,
         int scanCooldownSeconds,
+        int startupGraceSeconds,
+        int autoMinTicks,
         WebUi webUi) {
-    static final Config DEFAULTS = new Config("Minecraft Server", "", 45, 10, 8, 300, 5, 120);
+    static final Config DEFAULTS = new Config("Minecraft Server", "", 45, 10, 8, 300, 5, 120, 60, 20, WebUi.DEFAULTS);
 
     private static final Logger LOGGER = LoggerFactory.getLogger("BetterLagWatch");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
@@ -53,7 +55,7 @@ public record Config(
             int scanSeconds,
             int scanCooldownSeconds) {
         this(serverName, webhookUrl, thresholdMs, sustainedSeconds, autoSeconds, alertCooldownSeconds,
-                scanSeconds, scanCooldownSeconds, WebUi.DEFAULTS);
+                scanSeconds, scanCooldownSeconds, DEFAULTS.startupGraceSeconds, DEFAULTS.autoMinTicks, WebUi.DEFAULTS);
     }
 
     public static Config load() {
@@ -91,6 +93,8 @@ public record Config(
                 integer(object, "alertCooldownSeconds", DEFAULTS.alertCooldownSeconds, 0, MAX_COOLDOWN_SECONDS),
                 integer(object, "scanSeconds", DEFAULTS.scanSeconds, 1, 60),
                 integer(object, "scanCooldownSeconds", DEFAULTS.scanCooldownSeconds, 0, MAX_COOLDOWN_SECONDS),
+                integer(object, "startupGraceSeconds", DEFAULTS.startupGraceSeconds, 0, 3_600),
+                integer(object, "autoMinTicks", DEFAULTS.autoMinTicks, 1, 1_200),
                 webUi(object));
     }
 

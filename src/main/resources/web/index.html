@@ -145,12 +145,20 @@ main { padding-block: 20px 64px; }
 .cause h3 { font-size: 17px; font-weight: 600; line-height: 1.4; }
 .cause h3 span { margin-left: 10px; font-size: 14px; font-weight: 400; color: var(--muted); }
 .cause-why { color: var(--muted); }
+.cause-why.loaders { display: flex; gap: 6px; }
+.cause-why.loaders > span:first-child { flex: none; }
+.loader { display: inline-flex; gap: 4px; min-width: 0; }
+.loader-name { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loader .num { flex: none; }
+.share .phone-only { display: none; }
 .cause-fix strong { font-weight: 600; color: var(--good); }
 .cause-actions { display: flex; gap: 8px; }
 .cause-actions .copy { min-width: 112px; }
 
+.bar-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); align-items: start; gap: 48px 24px; margin-top: 48px; }
+.simple .bar-pair .block { min-width: 0; margin-top: 0; }
 .mod-bars { margin-top: 16px; padding: 10px; border-radius: 18px; }
-.mod-bar { display: grid; grid-template-columns: minmax(110px, 220px) minmax(60px, 1fr) 60px 16px; align-items: center; gap: 18px; width: 100%; min-height: 48px; padding: 4px 14px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.mod-bar { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(60px, 1fr) 84px 48px 16px; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 4px 14px; border: 0; border-radius: 8px; background: none; text-align: left; }
 .mod-bar .bar { height: 16px; }
 .mod-bar .num { font-weight: 600; }
 .mod-bar .icon { color: var(--muted); }
@@ -393,16 +401,22 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   .health { padding: 20px; }
   .health dl { width: 100%; justify-content: space-between; gap: 12px 16px; }
   .health dd { font-size: 22px; }
-  .cause { grid-template-columns: 72px minmax(0, 1fr); padding: 14px; }
-  .share { align-self: start; min-height: 72px; }
-  .share strong { font-size: 22px; }
+  .cause { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; }
+  .share { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; }
+  .share strong { font-size: 18px; }
+  .share .icon { width: 18px; height: 18px; }
+  .share > span { flex: none; }
+  .share .phone-only { display: block; flex: 0 1 auto; min-width: 0; margin-left: auto; color: var(--text); }
+  .share .loader.phone-only { display: inline-flex; }
   .cause-text > * { white-space: normal; }
-  .cause h3 span { display: block; margin: 0; }
-  .cause-actions { grid-column: 1 / -1; }
+  .cause h3 { font-size: 15px; }
+  .cause h3 span, .cause-text .cause-why { display: none; }
+  .cause-actions { grid-column: 1; }
   .cause-actions > * { flex: 1; }
   .cause-actions .copy { margin: 0; }
-  .mod-bar { grid-template-columns: minmax(0, 1fr) auto 16px; gap: 6px 10px; padding-block: 10px; }
+  .mod-bar { grid-template-columns: minmax(0, 1fr) auto 48px 16px; gap: 6px 10px; padding-block: 10px; }
   .mod-bar .bar { grid-column: 1 / -1; grid-row: 2; height: 10px; }
+  .mod-bar .mod-name { white-space: normal; overflow-wrap: anywhere; }
   .spot { grid-template-columns: minmax(0, 1fr) 56px 40px; gap: 8px; }
   .spot .copy { padding: 0; }
   .spot .copy span { display: none; }
@@ -481,19 +495,27 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
 
   <div id="report" hidden>
     <div class="heading"><h1 id="title"></h1><p><span id="subtitle"></span><span id="subtitle-scan"></span></p><div class="tabs modes" id="modes" role="tablist" aria-label="Level of detail"></div></div>
+    <p class="rescan" id="short-scan" hidden><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg><span id="short-scan-text"></span></p>
 
     <div class="simple" id="mode-panel-simple" role="tabpanel" aria-labelledby="mode-simple">
       <section class="card health" id="health" aria-label="Server health"></section>
       <section class="block" aria-labelledby="causes-title">
         <div class="block-head"><h2 id="causes-title">What's Causing Lag</h2><p><span id="causes-calm">Nothing urgent. </span>Shares of tick time can overlap.</p></div>
         <p class="rescan" id="simple-rescan"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg><span>This may be startup lag. Run a longer scan first.</span></p>
+        <p class="note" id="causes-recovered" hidden>This older report did not save all findings, so the biggest mods are shown.</p>
         <ul class="causes" id="causes"></ul>
         <p class="empty" id="causes-empty"></p>
       </section>
-      <section class="block" aria-labelledby="mod-bars-title">
-        <h2 id="mod-bars-title">Lag by Mod</h2>
-        <ul class="card mod-bars" id="mod-bars"></ul>
-      </section>
+      <div class="bar-pair">
+        <section class="block" aria-labelledby="mod-bars-title">
+          <h2 id="mod-bars-title">Lag by Mod</h2>
+          <ul class="card mod-bars" id="mod-bars"></ul>
+        </section>
+        <section class="block" id="team-section" aria-labelledby="team-bars-title">
+          <h2 id="team-bars-title">Lag by Base / Team</h2>
+          <ul class="card mod-bars" id="team-bars"></ul>
+        </section>
+      </div>
     </div>
 
     <div id="mode-panel-technical" role="tabpanel" aria-labelledby="mode-technical" hidden>
@@ -588,7 +610,7 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   <div class="detail-body" id="detail-body">
     <div id="detail-advice"></div>
     <div class="detail-actions" id="detail-actions"></div>
-    <div class="part-search" id="detail-search"><label for="detail-query" id="detail-query-label"></label><input id="detail-query" type="search" placeholder="Name, owner, side, coordinates" autocomplete="off" spellcheck="false"></div>
+    <div class="part-search" id="detail-search"><label for="detail-query" id="detail-query-label"></label><input id="detail-query" type="search" autocomplete="off" spellcheck="false"></div>
     <div class="results" id="detail-results"><p class="count" id="detail-count" role="status"></p><div class="pager" data-pager="detail" role="navigation"></div></div>
     <ul id="detail-rows"></ul>
     <div class="pager bottom" data-pager="detail" role="navigation"></div>
@@ -621,6 +643,10 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   const TOP_CAUSES = 5;
   const NOTABLE_SHARE = 3;
   const TOP_BARS = 6;
+  const TOP_TEAMS = 5;
+  const TOP_LOADERS = 3;
+  const SHORT_AUTO_TICKS = 20;
+  const LOADED_CHUNKS = /^\d+ loaded chunks\b/;
   const MOD_NAMES = {
     ae2: 'Applied Energistics 2', advanced_ae: 'Advanced AE', extendedae: 'ExtendedAE', appflux: 'Applied Flux', megacells: 'MEGA Cells',
     botanypots: 'Botany Pots', sfm: 'Super Factory Manager', mekanismgenerators: 'Mekanism Generators', productivebees: 'Productive Bees',
@@ -704,7 +730,7 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     sort: HOTTEST, filters: { ...NO_FILTERS },
     grids: { search: '', sort: GRID_SORTS[0] },
     parts: { search: '', sort: HOTTEST },
-    detail: { rows: [], finding: null, search: '', simple: false }
+    detail: { rows: [], finding: null, search: '', simple: false, word: 'source', item: sourceItem, order: '' }
   };
   let lanes = [];
   let listRequest = null;
@@ -899,13 +925,51 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     return exact.length === 1 ? { rows: exact, link: 'exact' } : { rows: here, link: 'position' };
   }
 
-  function readFindings({ diagnostics, mspt, mods }, rows) {
+  // The server leaves out y when it found no safe ground, and then no tp command is offered.
+  function readLoaders(teams) {
+    if (!Array.isArray(teams)) return [];
+    return teams.filter(entry => entry && entry.team && entry.dim && entry.count > 0 && [entry.x, entry.z].every(Number.isInteger))
+      .map(({ team, count, dim, x, y, z }) => ({
+        team, count, dim, x, y, z, tp: Number.isInteger(y) ? `/lagwatch tp ${dim} ${x} ${y} ${z}` : '',
+        text: [team, dim, idName(dim), x, y, z].join(' ').toLowerCase()
+      })).sort((a, b) => b.count - a.count);
+  }
+
+  // Network time already contains its parts, so only the larger of the two kinds counts, like the tracked total.
+  function readTeams(rows, nestedKind, mspt) {
+    const teams = new Map();
+    for (const row of rows) {
+      if (row.kind === nestedKind) continue;
+      if (!teams.has(row.owner)) teams.set(row.owner, []);
+      teams.get(row.owner).push(row);
+    }
+    return [...teams].map(([owner, members]) => {
+      const micros = sum(members);
+      return { owner, rows: members, micros, percent: mspt > 0 ? micros / (mspt * 10) : 0 };
+    }).sort((a, b) => b.micros - a.micros);
+  }
+
+  function readFindings({ diagnostics, mspt, mods, force_loaded_teams: teams }, rows) {
     if (!Array.isArray(diagnostics)) return null;
     const byIndex = new Map(rows.filter(row => row.index !== null).map(row => [row.index, row]));
+    const loaders = readLoaders(teams);
     return diagnostics.filter(item => typeof item === 'string' ? item.trim() : typeof item?.title === 'string').map(item => {
       const finding = typeof item === 'string' ? readLegacyHint(item, mspt) : readFinding(item);
       const linked = linkRows(finding, item.rowIndices, rows, byIndex, mods);
-      return { ...finding, ...linked, simple: readSimple(item, finding, linked) };
+      return { ...finding, ...linked, simple: readSimple(item, finding, linked), loaders: LOADED_CHUNKS.test(finding.title) ? loaders : [] };
+    });
+  }
+
+  // Reports without ranked findings still have the time per mod, so the biggest mods stand in for them.
+  function recoverTotals({ mods, mspt }, rows, nestedKind) {
+    return mods.slice(0, TOP_CAUSES).map(({ mod, us_per_tick: impact, percent }) => {
+      const members = rows.filter(row => row.mod === mod);
+      const [top] = readTeams(members, nestedKind, mspt);
+      const target = top?.rows.reduce((most, row) => row.micros > most.micros ? row : most);
+      return {
+        impact, percent, owner: top?.owner || '', tp: target?.tp || '', rows: members, link: 'exact', loaders: [],
+        simple: { name: `Everything from ${modName(mod)}`, why: members.length ? shareOfRows(members) : '', fix: 'Run a new scan for exact advice.' }
+      };
     });
   }
 
@@ -956,9 +1020,11 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     const items = Object.fromEntries(TABS.map(tab => [tab.id, tab.id === 'chunks' ? chunks : rows.filter(row => Object.hasOwn(tab.kinds, row.kind))]));
     items.grids = rows.filter(row => row.kind === 'ae2_grid');
     items.parts = rows.filter(row => row.kind === 'ae2_node');
+    const nestedKind = gridMicros >= nodeMicros ? 'ae2_node' : 'ae2_grid';
+    const findings = readFindings(raw, rows);
+    const legacyFindings = Array.isArray(raw.diagnostics) && raw.diagnostics.some(item => typeof item === 'string');
     return {
-      raw, rows, items, sorted: new Map(), inspected: rows.some(row => row.inspection), timeline: readTimeline(raw.timeline), findings: readFindings(raw, rows),
-      legacyFindings: Array.isArray(raw.diagnostics) && raw.diagnostics.some(item => typeof item === 'string')
+      raw, rows, items, teams: readTeams(rows, nestedKind, raw.mspt), recovered: !findings || legacyFindings ? recoverTotals(raw, rows, nestedKind) : [], sorted: new Map(), inspected: rows.some(row => row.inspection), timeline: readTimeline(raw.timeline), findings, legacyFindings
     };
   }
 
@@ -1188,32 +1254,68 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
       el('div', '', el('dt', '', name), el('dd', '', value, ...(unit ? [el('small', '', unit)] : []))))));
   }
 
-  function causeCard({ simple, percent, owner, tp, rows, link }) {
+  const loaderLine = loaders => `Top force loaders: ${loaders.slice(0, TOP_LOADERS).map(({ team, count }) => `${team} (${whole.format(count)})`).join(', ')}`;
+  const loaderList = rows => ({ rows, word: 'team', item: loaderItem, order: 'most chunks', hint: 'Team, dimension, coordinates', sort: { key: 'count', direction: -1 } });
+
+  function loaderTag({ team, count }, { className = '', start = [], end = '' } = {}) {
+    const name = el('span', 'loader-name', team);
+    name.title = team;
+    return el('span', `loader ${className}`, ...start, name, el('span', 'num', `(${whole.format(count)})${end}`));
+  }
+
+  function loaderItem({ team, count, dim, x, y, z, tp }) {
+    return el('li', 'spot', el('div', '', el('h3', '', team), el('div', 'sub', tp ? `${x} ${y} ${z}, ${idName(dim)}` : `X ${x}, Z ${z}, ${idName(dim)}. Height unknown, so no TP.`)),
+      el('span', 'num', whole.format(count)), ...(tp ? [copyButton(tp, 'Copy TP')] : []));
+  }
+
+  function causeCard({ simple, percent, owner, tp, rows, link, loaders }) {
     const tone = percent === null ? 'warn' : percent >= 10 ? 'bad' : percent >= NOTABLE_SHARE ? 'warn' : 'mild';
     const share = percent === null ? el('div', 'share', icon('warn'), el('span', '', 'Not timed'))
       : el('div', 'share', el('strong', '', shortPercent(percent)), el('span', '', 'of lag'));
+    if (loaders.length) share.append(loaderTag(loaders[0], { className: 'phone-only', start: [el('span', '', 'Top:')] }));
+    else if (owner) share.append(el('span', 'phone-only', owner));
     const line = (className, text, ...content) => {
       const node = el('p', className, ...content, text);
       node.title = text;
       return node;
     };
     const text = el('div', 'cause-text', el('h3', '', simple.name, ...(owner ? [el('span', '', owner)] : [])));
-    if (simple.why) text.append(line('cause-why', simple.why));
+    if (loaders.length) {
+      const shown = loaders.slice(0, TOP_LOADERS);
+      text.append(el('p', 'cause-why loaders', el('span', '', 'Top force loaders:'), ...shown.map((loader, index) => loaderTag(loader, { end: index < shown.length - 1 ? ',' : '' }))));
+    } else if (simple.why) text.append(line('cause-why', simple.why));
     if (simple.fix) text.append(line('cause-fix', simple.fix, el('strong', '', 'Fix: ')));
     const actions = el('div', 'cause-actions');
-    if (tp) actions.append(copyButton(tp, 'Copy TP'));
-    if (rows.length) {
-      const show = el('button', 'btn', rows.every(isMob) ? 'Show spots' : 'Show blocks');
+    const target = tp || loaders[0]?.tp;
+    if (target) actions.append(copyButton(target, 'Copy TP'));
+    const showButton = (label, open) => {
+      const show = el('button', 'btn', label);
       show.type = 'button';
       show.setAttribute('aria-haspopup', 'dialog');
-      show.addEventListener('click', () => openBlocks(simple.name, percent, rows, link === 'exact' ? '' : 'Everything measured at this spot.'));
+      show.addEventListener('click', open);
       actions.append(show);
+    };
+    if (loaders.length) {
+      showButton('Show teams', () => openDetail({ title: simple.name, summary: 'Force-loaded chunks per team', simple: true, ...loaderList(loaders) }));
+    } else if (rows.length) {
+      showButton(rows.every(isMob) ? 'Show spots' : 'Show blocks', () => openBlocks(simple.name, percent, rows, link === 'exact' ? '' : 'Everything measured at this spot.'));
     }
     return el('li', `card cause ${tone}`, share, text, ...(actions.childElementCount ? [actions] : []));
   }
 
+  // A total is dropped when one finding inside it explains most of its time, because that one names the blocks to fix.
+  function withoutExplainedTotals(findings) {
+    const exact = findings.filter(finding => finding.link === 'exact' && finding.rows.length > 0);
+    const explained = new Set(exact.filter(total => {
+      const inside = new Set(total.rows);
+      return exact.some(part => part.rows.length < total.rows.length && part.impact > total.impact / 2 && part.rows.every(row => inside.has(row)));
+    }));
+    return findings.filter(finding => !explained.has(finding));
+  }
+
   // Keep the highest-cost finding for each group of blocks first.
-  function pickCauses(findings) {
+  function pickCauses(all) {
+    const findings = withoutExplainedTotals(all);
     const exact = finding => finding.link === 'exact' && finding.rows.length > 0;
     const picked = new Set();
     const taken = new Set();
@@ -1231,10 +1333,16 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   }
 
   function renderCauses() {
-    const { findings, raw } = state.data;
-    const top = pickCauses(findings || []);
-    $('simple-rescan').hidden = !(findings || []).some(({ fix }) =>
+    const { findings, recovered, raw } = state.data;
+    const top = pickCauses(recovered.length ? [...recovered, ...(findings || [])].sort((a, b) => (b.impact ?? -1) - (a.impact ?? -1)) : findings || []);
+    const loading = (findings || []).find(finding => finding.loaders.length);
+    if (loading && !top.includes(loading)) top.push(loading);
+    const short = raw.scope === 'auto' && raw.ticks < SHORT_AUTO_TICKS;
+    $('short-scan').hidden = !short;
+    $('short-scan-text').textContent = `Only ${plural(raw.ticks, 'tick')} measured. Run a longer scan before changing anything.`;
+    $('simple-rescan').hidden = short || !(findings || []).some(({ fix }) =>
       splitRescan(fix).warning || fix.includes(RESCAN_AGAIN) || fix.includes('Scan again before changing'));
+    $('causes-recovered').hidden = !recovered.length;
     $('causes').replaceChildren(...top.map(causeCard));
     $('causes').hidden = !top.length;
     $('causes-calm').hidden = !top.length || healthOf(raw)[0] !== 'good';
@@ -1242,20 +1350,34 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     $('causes-empty').textContent = findings ? 'No big lag sources found.' : 'Not saved in this older report. Run a new scan.';
   }
 
-  function renderModBars() {
-    const { mods } = state.data.raw;
-    const top = mods.slice(0, TOP_BARS);
-    const largest = Math.max(0, ...top.map(mod => mod.percent));
-    $('mod-bars').replaceChildren(...top.map(({ mod, percent }) => {
-      const fill = el('i');
-      fill.style.width = `${largest > 0 ? percent / largest * 100 : 0}%`;
-      const bar = el('button', 'mod-bar', el('span', 'mod-name', modName(mod)), el('span', 'bar', fill), el('span', 'num', shortPercent(percent)), icon('next'));
-      bar.type = 'button';
-      bar.setAttribute('aria-haspopup', 'dialog');
-      bar.addEventListener('click', () => openBlocks(modName(mod), percent, state.data.rows.filter(row => row.mod === mod)));
-      return el('li', '', bar);
-    }));
-    if (!top.length) $('mod-bars').append(el('li', 'nothing', 'No mod used measurable time.'));
+  function formatMillis(micros) {
+    const millis = micros / 1000;
+    return micros > 0 && millis < 0.01 ? '<0.01 ms/t' : `${(millis >= 100 ? whole : millis >= 10 ? decimal : precise).format(millis)} ms/t`;
+  }
+
+  function lagBar({ name, micros, percent, rows }, largest) {
+    const fill = el('i');
+    fill.style.width = `${largest > 0 ? percent / largest * 100 : 0}%`;
+    const label = el('span', 'mod-name', name);
+    label.title = name;
+    const bar = el('button', 'mod-bar', label, el('span', 'bar', fill), el('span', 'num', formatMillis(micros)), el('span', 'num muted', shortPercent(percent)), icon('next'));
+    bar.type = 'button';
+    bar.setAttribute('aria-haspopup', 'dialog');
+    bar.addEventListener('click', () => openBlocks(name, percent, rows));
+    return el('li', '', bar);
+  }
+
+  // Both lists share one scale, so bars next to each other compare.
+  function renderBars() {
+    const { raw, rows, teams } = state.data;
+    const mods = raw.mods.slice(0, TOP_BARS).map(({ mod, us_per_tick: micros, percent }) =>
+      ({ name: modName(mod), micros, percent, rows: rows.filter(row => row.mod === mod) }));
+    const bases = teams.slice(0, TOP_TEAMS).map(({ owner, ...team }) => ({ name: owner || 'No known claim', ...team }));
+    const largest = Math.max(0, ...[...mods, ...bases].map(entry => entry.percent));
+    $('mod-bars').replaceChildren(...mods.map(entry => lagBar(entry, largest)));
+    if (!mods.length) $('mod-bars').append(el('li', 'nothing', 'No mod used measurable time.'));
+    $('team-bars').replaceChildren(...bases.map(entry => lagBar(entry, largest)));
+    $('team-section').hidden = !teams.some(team => team.owner);
   }
 
   function blockItem(row) {
@@ -1396,13 +1518,15 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
       if (finding.why) body.append(el('p', 'sub why', finding.why));
       if (fix) body.append(el('p', 'fix', el('strong', '', 'Fix: '), fix));
     }
-    const hint = el('span', 'hint', finding.rows.length ? `Show ${plural(finding.rows.length, 'source')}` : 'Show details', icon('next'));
+    if (finding.loaders.length) body.append(el('p', 'sub', loaderLine(finding.loaders)));
+    const hint = el('span', 'hint', finding.loaders.length ? `Show ${plural(finding.loaders.length, 'team')}` : finding.rows.length ? `Show ${plural(finding.rows.length, 'source')}` : 'Show details', icon('next'));
     hint.setAttribute('aria-hidden', 'true');
     body.append(hint);
     const impact = el('div', 'num impact', finding.unmeasured ? 'Not measured' : finding.percent === null ? 'Unknown' : `${decimal.format(finding.percent)}% of tick`);
     if (finding.impact !== null) impact.append(el('div', 'sub', `${whole.format(finding.impact)} µs`));
     const item = el('li', 'finding', el('span', 'rank', marker), body, impact);
-    if (finding.tp) item.append(copyButton(finding.tp, 'Copy tp'));
+    const target = finding.tp || finding.loaders[0]?.tp;
+    if (target) item.append(copyButton(target, 'Copy tp'));
     return item;
   }
 
@@ -1464,28 +1588,30 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   }
 
   function renderDetail() {
-    const { rows, search, simple } = state.detail;
-    const word = simple ? rowWord(rows) : 'source';
+    const { rows, search, simple, word, item, order } = state.detail;
     const found = textMatcher(search);
     const matching = rows.filter(row => found(row.text));
-    $('detail-rows').replaceChildren(...pageOf('detail', matching).map((row, index) => simple ? blockItem(row) : sourceItem(row, index === 0)));
+    $('detail-rows').replaceChildren(...pageOf('detail', matching).map((row, index) => item(row, index === 0)));
     $('detail-results').hidden = simple ? rows.length <= PAGE : !rows.length;
-    $('detail-count').textContent = matching.length ? `${rangeText('detail', matching.length, word)}${matching.length > 1 ? `, ${simple ? 'slowest' : 'most expensive'} first` : ''}` : `No ${word}s match this search.`;
+    $('detail-count').textContent = matching.length ? `${rangeText('detail', matching.length, word)}${matching.length > 1 ? `, ${order} first` : ''}` : `No ${word}s match this search.`;
   }
 
-  function openDetail({ title, summary, rows, finding = null, advised = finding, actions = [], note = '', simple = false }) {
-    state.detail = { rows: [...rows].sort(comparator(HOTTEST)), finding: advised, search: '', simple };
+  function openDetail({ title, summary, rows, finding = null, advised = finding, actions = [], note = '', simple = false, sort = HOTTEST,
+    word = simple ? rowWord(rows) : 'source', item = simple ? blockItem : sourceItem, order = simple ? 'slowest' : 'most expensive',
+    hint = simple ? 'Block, mod, dimension, coordinates' : 'Name, owner, side, coordinates' }) {
+    state.detail = { rows: [...rows].sort(comparator(sort)), finding: advised, search: '', simple, word, item, order };
     state.pages.detail = 0;
     const nested = ['ae2_grid', 'ae2_node'].every(kind => rows.some(row => row.kind === kind));
-    const notes = simple ? [note, nested && 'Shares of tick time can overlap: networks include their parts.'] : [note, rows.length && !state.data.inspected && 'This report was saved without the reason per source. Run a new scan to record it.',
+    const notes = simple ? [note, nested && 'Shares of tick time can overlap: networks include their parts.'] : [note, word === 'source' && rows.length && !state.data.inspected && 'This report was saved without the reason per source. Run a new scan to record it.',
       nested && 'ME Network time includes the time of its parts, so they should not be added together.'];
     $('detail-title').textContent = title;
     $('detail-summary').textContent = summary;
     $('detail-advice').replaceChildren(...advice(advised));
     $('detail-actions').replaceChildren(...actions);
     $('detail-search').hidden = rows.length <= PAGE;
-    $('detail-query-label').textContent = `Search these ${simple ? rowWord(rows) : 'source'}s`;
+    $('detail-query-label').textContent = `Search these ${word}s`;
     $('detail-query').value = '';
+    $('detail-query').placeholder = hint;
     $('detail-note').textContent = notes.filter(Boolean).join(' ');
     renderDetail();
     if (!$('detail').open) $('detail').showModal();
@@ -1534,13 +1660,13 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     return position && title.endsWith(` at ${position}`) ? location.slice(position.length + 1) : location;
   }
   function openFinding(finding) {
-    const { rows, link } = finding;
-    const note = link === 'exact' ? rows.length ? '' : 'This finding is not tied to single blocks.'
+    const { rows, link, loaders } = finding;
+    const note = loaders.length ? 'Each team shows its number of force-loaded chunks.' : link === 'exact' ? rows.length ? '' : 'This finding is not tied to single blocks.'
       : finding.unmeasured ? 'The scan did not measure this per block.'
         : rows.length ? 'This report did not record which sources belong to this finding. The list shows everything measured at its position.'
           : 'This report did not record which sources belong to this finding.';
     openDetail({
-      title: finding.title, rows, finding, note,
+      title: finding.title, rows, finding, note, ...(loaders.length ? loaderList(loaders) : {}),
       summary: [finding.unmeasured ? 'Cost not measured' : finding.impact === null ? '' : `${whole.format(finding.impact)} µs per tick`,
         finding.percent === null ? '' : `${decimal.format(finding.percent)}% of tick`, finding.owner && `owned by ${finding.owner}`, placeOf(finding)].filter(Boolean).join(', '),
       actions: [...(finding.tp && rows.length !== 1 ? [commandLine(finding.tp)] : []),
@@ -1915,7 +2041,7 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
       $('subtitle-scan').textContent = `, scope ${data.raw.scope}, ${plural(data.raw.ticks, 'tick')} measured`;
       renderHealth();
       renderCauses();
-      renderModBars();
+      renderBars();
       renderStats();
       renderFilterOptions();
       syncFilters();
