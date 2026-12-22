@@ -107,6 +107,11 @@ final class AeFindings {
                 Diagnostics.WARM_RESCAN + (inspection == null ? "" : " If it stays this costly: " + inspection.fix()));
     }
 
+    /** The AE2 service that a finding about this network describes. */
+    static Optional<String> dominantService(GridStats grid) {
+        return dominant(grid).map(Service::name);
+    }
+
     private static Optional<Service> dominant(GridStats grid) {
         return grid.services().entrySet().stream()
                 .filter(service -> service.getValue() >= COSTLY_MICROS)
@@ -189,7 +194,7 @@ final class AeFindings {
                 side.isEmpty() ? position : position + ", facing " + side, row.tp(), why, fix, true, rows);
     }
 
-    private static String target(String side) {
+    static String target(String side) {
         int separator = side.indexOf(TARGET_SEPARATOR);
         return separator < 0 ? "" : side.substring(separator + TARGET_SEPARATOR.length());
     }

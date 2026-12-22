@@ -137,13 +137,16 @@ public final class Exports {
     private static JsonObject findingJson(Diagnostics.Finding finding, Map<Row, Integer> rowIndices) {
         JsonObject entry = new JsonObject();
         entry.addProperty("title", finding.title());
+        entry.addProperty("simpleName", finding.simpleName());
         entry.addProperty("impactUs", round(finding.impactUs()));
         entry.addProperty("percentOfTick", round(finding.percentOfTick()));
         entry.addProperty("owner", finding.owner());
         entry.addProperty("location", finding.location());
         entry.addProperty("tp", finding.tp());
-        entry.addProperty("why", finding.why());
-        entry.addProperty("fix", finding.fix());
+        entry.addProperty("why", finding.simpleWhy());
+        entry.addProperty("fix", finding.simpleFix());
+        entry.addProperty("detailWhy", finding.why());
+        entry.addProperty("detailFix", finding.fix());
         entry.addProperty("ae2", finding.ae2());
         JsonArray indices = new JsonArray();
         finding.rows().forEach(row -> indices.add(rowIndices.get(row)));

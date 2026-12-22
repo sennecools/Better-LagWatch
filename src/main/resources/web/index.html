@@ -121,6 +121,43 @@ main { padding-block: 20px 64px; }
 .figures.spread dt { font-size: 12px; line-height: 1.3; }
 .figures.spread dd { font-size: 14px; line-height: 1.3; }
 
+.heading .modes { margin: 0 0 0 auto; }
+.modes .tab { min-width: 104px; justify-content: center; }
+
+.health { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 48px; margin-top: 20px; padding: 28px 32px; border-radius: 16px; background: color-mix(in oklab, var(--state) 13%, var(--surface)); }
+.health-word { font-size: clamp(36px, 5vw, 52px); font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; color: var(--state); }
+.health dl { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 0; }
+.health dt { font-size: 14px; color: var(--muted); }
+.health dd { margin: 0; font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.health small { margin-left: 4px; font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.simple .block { margin-top: 48px; }
+.simple h2 { font-size: 20px; }
+
+.causes { display: grid; gap: 12px; margin-top: 16px; }
+.cause { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; align-items: center; gap: 12px 24px; padding: 16px 20px 16px 16px; }
+.cause.mild { --state: var(--accent); }
+.share { display: grid; place-content: center; justify-items: center; min-height: 80px; border-radius: 10px; background: color-mix(in oklab, var(--state) 16%, var(--surface)); color: var(--state); }
+.share strong { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.share .icon { width: 24px; height: 24px; }
+.share span { font-size: 13px; }
+.cause-text { display: grid; gap: 3px; }
+.cause-text > * { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cause h3 { font-size: 17px; font-weight: 600; line-height: 1.4; }
+.cause h3 span { margin-left: 10px; font-size: 14px; font-weight: 400; color: var(--muted); }
+.cause-why { color: var(--muted); }
+.cause-fix strong { font-weight: 600; color: var(--good); }
+.cause-actions { display: flex; gap: 8px; }
+.cause-actions .copy { min-width: 112px; }
+
+.mod-bars { margin-top: 16px; padding: 10px; border-radius: 18px; }
+.mod-bar { display: grid; grid-template-columns: minmax(110px, 220px) minmax(60px, 1fr) 60px 16px; align-items: center; gap: 18px; width: 100%; min-height: 48px; padding: 4px 14px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.mod-bar .bar { height: 16px; }
+.mod-bar .num { font-weight: 600; }
+.mod-bar .icon { color: var(--muted); }
+.spot { display: grid; grid-template-columns: minmax(0, 1fr) 64px 112px; align-items: center; gap: 12px; padding-block: 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.spot h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.spot .num { font-weight: 600; }
+
 .block { margin-top: 40px; }
 .block-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
 .block-head p { font-size: 13px; color: var(--muted); }
@@ -324,12 +361,15 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   .chip:hover { background: var(--hover); }
   .chip:hover .icon { color: var(--text); }
   .mod-pick:hover, tbody tr:hover { background: var(--surface); }
-  .mods .mod-pick:hover { background: var(--raised); }
+  .mods .mod-pick:hover, .mod-bar:hover { background: var(--raised); }
   .finding:hover .open, tbody tr:hover .open { text-decoration: underline; text-underline-offset: 3px; }
   .copy:not(.done):hover { background: var(--hover); color: var(--text); }
 }
 @media (max-width: 900px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cause { grid-template-columns: 88px minmax(0, 1fr); gap: 12px 16px; }
+  .cause-actions { grid-column: 2; }
+  .cause-actions .copy { margin-left: -10px; }
 }
 @media (max-width: 960px) {
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -348,6 +388,24 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   .stats .card { padding: 14px; }
   .stats .full { grid-column: 1 / -1; }
   .timeline { padding-inline: 14px; }
+  .heading .modes { width: 100%; margin-top: 12px; }
+  .modes .tab { flex: 1; }
+  .health { padding: 20px; }
+  .health dl { width: 100%; justify-content: space-between; gap: 12px 16px; }
+  .health dd { font-size: 22px; }
+  .cause { grid-template-columns: 72px minmax(0, 1fr); padding: 14px; }
+  .share { align-self: start; min-height: 72px; }
+  .share strong { font-size: 22px; }
+  .cause-text > * { white-space: normal; }
+  .cause h3 span { display: block; margin: 0; }
+  .cause-actions { grid-column: 1 / -1; }
+  .cause-actions > * { flex: 1; }
+  .cause-actions .copy { margin: 0; }
+  .mod-bar { grid-template-columns: minmax(0, 1fr) auto 16px; gap: 6px 10px; padding-block: 10px; }
+  .mod-bar .bar { grid-column: 1 / -1; grid-row: 2; height: 10px; }
+  .spot { grid-template-columns: minmax(0, 1fr) 56px 40px; gap: 8px; }
+  .spot .copy { padding: 0; }
+  .spot .copy span { display: none; }
   .lane { grid-template-columns: minmax(0, 1fr) 40px; gap: 8px; }
   .lane-info { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
   .stat-top { flex-wrap: wrap; }
@@ -398,7 +456,7 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
       <select id="picker" disabled><option>Loading reports…</option></select>
       <button class="btn square" id="refresh" type="button" aria-label="Refresh reports" title="Refresh reports"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button>
     </div>
-    <div class="actions">
+    <div class="actions" id="downloads">
       <a class="btn" id="get-json" aria-label="Download JSON"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>JSON</a>
       <a class="btn" id="get-md" aria-label="Download AI Markdown"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>AI Markdown</a>
     </div>
@@ -411,8 +469,8 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   <div id="loading" role="status">
     <span class="sr">Loading report</span>
     <div class="skeleton" style="height:30px;max-width:360px"></div>
-    <div class="stats"><div class="skeleton" style="height:168px"></div><div class="skeleton" style="height:168px"></div><div class="skeleton" style="height:168px"></div><div class="skeleton" style="height:168px"></div></div>
-    <div class="skeleton" style="height:320px;margin-top:40px"></div>
+    <div class="skeleton" style="height:112px;margin-top:20px"></div>
+    <div class="skeleton" style="height:320px;margin-top:48px"></div>
   </div>
 
   <div id="message" class="message" hidden>
@@ -422,7 +480,23 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   </div>
 
   <div id="report" hidden>
-    <div class="heading"><h1 id="title"></h1><p id="subtitle"></p></div>
+    <div class="heading"><h1 id="title"></h1><p><span id="subtitle"></span><span id="subtitle-scan"></span></p><div class="tabs modes" id="modes" role="tablist" aria-label="Level of detail"></div></div>
+
+    <div class="simple" id="mode-panel-simple" role="tabpanel" aria-labelledby="mode-simple">
+      <section class="card health" id="health" aria-label="Server health"></section>
+      <section class="block" aria-labelledby="causes-title">
+        <div class="block-head"><h2 id="causes-title">What's Causing Lag</h2><p><span id="causes-calm">Nothing urgent. </span>Shares of tick time can overlap.</p></div>
+        <p class="rescan" id="simple-rescan"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg><span>This may be startup lag. Run a longer scan first.</span></p>
+        <ul class="causes" id="causes"></ul>
+        <p class="empty" id="causes-empty"></p>
+      </section>
+      <section class="block" aria-labelledby="mod-bars-title">
+        <h2 id="mod-bars-title">Lag by Mod</h2>
+        <ul class="card mod-bars" id="mod-bars"></ul>
+      </section>
+    </div>
+
+    <div id="mode-panel-technical" role="tabpanel" aria-labelledby="mode-technical" hidden>
     <section class="stats" id="stats" aria-label="Server health"></section>
     <div class="tabs views" id="views" role="tablist" aria-label="Report sections"></div>
 
@@ -503,6 +577,7 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
         <p class="note">Facing target is what the side of the part points at. ME Network time includes the time of its parts, so they should not be added together.</p>
       </section>
     </div>
+    </div>
   </div>
 </main>
 <dialog class="detail" id="detail" aria-labelledby="detail-title">
@@ -513,7 +588,7 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   <div class="detail-body" id="detail-body">
     <div id="detail-advice"></div>
     <div class="detail-actions" id="detail-actions"></div>
-    <div class="part-search" id="detail-search"><label for="detail-query">Search these sources</label><input id="detail-query" type="search" placeholder="Name, owner, side, coordinates" autocomplete="off" spellcheck="false"></div>
+    <div class="part-search" id="detail-search"><label for="detail-query" id="detail-query-label"></label><input id="detail-query" type="search" placeholder="Name, owner, side, coordinates" autocomplete="off" spellcheck="false"></div>
     <div class="results" id="detail-results"><p class="count" id="detail-count" role="status"></p><div class="pager" data-pager="detail" role="navigation"></div></div>
     <ul id="detail-rows"></ul>
     <div class="pager bottom" data-pager="detail" role="navigation"></div>
@@ -542,6 +617,22 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     { id: 'id', label: 'Integrated Dynamics', kinds: { id_part: 'Part' } },
     { id: 'create', label: 'Create', kinds: { create_block: 'Block', create_entity: 'Entity' } }
   ];
+  const MODES = [{ id: 'simple', label: 'Simple' }, { id: 'technical', label: 'Technical' }];
+  const TOP_CAUSES = 5;
+  const NOTABLE_SHARE = 3;
+  const TOP_BARS = 6;
+  const MOD_NAMES = {
+    ae2: 'Applied Energistics 2', advanced_ae: 'Advanced AE', extendedae: 'ExtendedAE', appflux: 'Applied Flux', megacells: 'MEGA Cells',
+    botanypots: 'Botany Pots', sfm: 'Super Factory Manager', mekanismgenerators: 'Mekanism Generators', productivebees: 'Productive Bees',
+    justdirethings: 'Just Dire Things', pneumaticcraft: 'PneumaticCraft', computercraft: 'ComputerCraft', rftoolsutility: 'RFTools Utility',
+    rftoolsbuilder: 'RFTools Builder', rftoolspower: 'RFTools Power', mysticalagriculture: 'Mystical Agriculture', mysticalagradditions: 'Mystical Agradditions',
+    integrateddynamics: 'Integrated Dynamics', integratedtunnels: 'Integrated Tunnels', integratedcrafting: 'Integrated Crafting',
+    industrialforegoing: 'Industrial Foregoing', immersiveengineering: 'Immersive Engineering', enderio: 'Ender IO', ironfurnaces: 'Iron Furnaces',
+    sophisticatedstorage: 'Sophisticated Storage', sophisticatedbackpacks: 'Sophisticated Backpacks', functionalstorage: 'Functional Storage',
+    storagedrawers: 'Storage Drawers', refinedstorage: 'Refined Storage', occultism: 'Occultism', evilcraft: 'EvilCraft', laserio: 'LaserIO',
+    xnet: 'XNet', bigreactors: 'Extreme Reactors', draconicevolution: 'Draconic Evolution', hostilenetworks: 'Hostile Neural Networks',
+    allthemodium: 'Allthemodium', allthetweaks: 'All The Tweaks', cookingforblockheads: 'Cooking for Blockheads', mob_grinding_utils: 'Mob Grinding Utils'
+  };
   const VIEWS = [
     { id: 'overview', label: 'Overview' },
     { id: 'diagnostics', label: 'Diagnostics & Tips' },
@@ -608,12 +699,12 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   ];
 
   const state = {
-    reports: [], id: null, data: null, view: 'overview', tab: 'blocks', allMods: false, sample: 0,
+    reports: [], id: null, data: null, mode: 'simple', view: 'overview', tab: 'blocks', allMods: false, sample: 0,
     pages: { sources: 0, findings: 0, grids: 0, parts: 0, detail: 0 },
     sort: HOTTEST, filters: { ...NO_FILTERS },
     grids: { search: '', sort: GRID_SORTS[0] },
     parts: { search: '', sort: HOTTEST },
-    detail: { rows: [], finding: null, search: '' }
+    detail: { rows: [], finding: null, search: '', simple: false }
   };
   let lanes = [];
   let listRequest = null;
@@ -710,6 +801,73 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     };
   }
 
+  const titleCase = id => id.split(/[_\s/.-]+/).filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+  const idName = id => titleCase(id.slice(id.indexOf(':') + 1));
+  const modName = mod => Object.hasOwn(MOD_NAMES, mod) ? MOD_NAMES[mod] : titleCase(mod);
+  const plainText = text => text.replace(/\b[a-z0-9_.-]+:[a-z0-9_/.-]*[a-z0-9_]/g, idName);
+  const isMob = row => row.kind === 'entity' || row.kind === 'create_entity';
+  // A row merges all entities of one type at one place, so it is a spot and not one mob.
+  const rowWord = rows => rows.every(row => row.kind === 'ae2_grid') ? 'network' : rows.some(row => isMob(row) || row.kind === 'ae2_grid') ? 'spot' : 'block';
+
+  function shareOfRows(rows) {
+    const top = rows.reduce((most, row) => row.micros > most.micros ? row : most);
+    const one = `1 ${rowWord([top])}`;
+    if (rows.length === 1) return `Just ${one} uses this time.`;
+    const total = rows.reduce((sum, row) => sum + row.micros, 0);
+    return top.micros > total / 2 ? `${one} uses most of this time.` : `${plural(rows.length, rowWord(rows))} add up.`;
+  }
+
+  function plainTitle(title) {
+    const name = title.replace(/^(?:Mod|Block) total: /, '').replace(/^Costly /, '').replace(/, \d+ sources?$/, '')
+      .replace(/ \(\d+ nodes?\).*$/, '').replace(/ \(cost not measured\)$/, '').replace(/ at -?\d.*$/, '');
+    if (/^[a-z0-9_]+$/.test(name)) return modName(name);
+    const plain = plainText(name);
+    return plain.charAt(0).toUpperCase() + plain.slice(1);
+  }
+
+  const OLD_FIXES = [
+    [/^(This is normal for fluid or chemical storage|Nothing is stuck here|Nothing is wrong with this pot)\./, 'Check Technical before changing anything.'],
+    [/^Scan again before changing/, 'Rescan first.'],
+    [/^One reboot is harmless/, 'Rescan. If it repeats, keep the whole network loaded.'],
+    [/^(?:Start with the most expensive ME|Connect or remove isolated)/, 'Connect or remove tiny networks.'],
+    [/^Remove idle growth accelerators/, 'Remove unused growth accelerators first.'],
+    [/^(?:Fix the costly devices listed|Remove idle (?:buses|import))/, 'Remove buses and other devices you do not use.'],
+    [/^(?:Take large Sophisticated|Move (?:the )?items|AE2 keeps rescanning)/i, 'Move the items to ME drives.'],
+    [/^Remove unneeded (?:storage buses|level emitters)/, 'Store fewer item types and remove unused level emitters.'],
+    [/^Set Report Inaccessible Items/, 'Set Report Inaccessible Items to Yes on this bus.'],
+    [/^Keep the machine inputs/, 'Spread its patterns over more providers and machines.'],
+    [/^Run fewer or smaller crafting/, 'Run fewer or smaller crafting jobs at once.'],
+    [/^Check what it is working on/, 'Give it less work, or remove it if unused.'],
+    [/^Run (?:the|its) program less often/, 'Run its program less often, with fewer labels.'],
+    [/^Use fewer extracting sides/, 'Use fewer pulling sides and add filters.'],
+    [/^Use fewer pots/, 'Use fewer pots with better soil.'],
+    [/^Use fewer growth accelerators/, 'Use fewer growth accelerators.'],
+    [/^Stop idle machines/, 'Stop unused machines and shorten belts.'],
+    [/^Shorten cable/, 'Shorten cables and pipes, and remove unused machines.'],
+    [/^Lock idle hoppers/, 'Lock unused hoppers with redstone and shorten hopper chains.'],
+    [/^(?:Check the most expensive|Use fewer) .*(?:switch off|remove) idle/s, 'Use fewer, or switch off unused ones.'],
+    [/^Cull /, 'Reduce mobs and collect dropped items.'],
+    [/^Lower the view/, 'Lower view distance and remove unused chunk loaders.']
+  ];
+  const OLD_FIX_WORDS = 14;
+
+  function shortenFix(text) {
+    const fix = splitRescan(text).fix.replace(/^Check the most expensive [^.]+? first\. /, '').replace(/^For the most expensive .+?: /s, '');
+    const known = OLD_FIXES.find(([pattern]) => pattern.test(fix));
+    if (known || !fix) return known ? known[1] : '';
+    const [sentence] = /^.*?[.;](?=\s|$)/s.exec(fix.replace(/ \([^)]*\)/g, '')) || [fix];
+    return sentence.split(/\s+/).length > OLD_FIX_WORDS ? 'Open Technical for the full fix.' : plainText(sentence).replace(/;$/, '.');
+  }
+
+  // Older reports have no short texts, and their reasons are too technical to shorten.
+  function readSimple(item, { title, fix }, { rows, link }) {
+    if (typeof item.simpleName === 'string' && item.simpleName) return { name: item.simpleName, why: item.why || '', fix: item.fix || '' };
+    return {
+      name: plainTitle(title), fix: shortenFix(fix),
+      why: link === 'exact' && rows.length ? shareOfRows(rows) : ''
+    };
+  }
+
   function readInspection(inspection) {
     const why = typeof inspection?.why === 'string' ? inspection.why : '';
     const fix = typeof inspection?.fix === 'string' ? inspection.fix : '';
@@ -723,7 +881,7 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
       title: item.title, unmeasured,
       impact: unmeasured ? null : known(item.impactUs), percent: unmeasured ? null : known(item.percentOfTick),
       owner: item.owner || '', location: item.location || '', tp: item.tp || '',
-      why: item.why || '', fix: item.fix || '', ae2: item.ae2 === true
+      why: item.detailWhy ?? item.why ?? '', fix: item.detailFix ?? item.fix ?? '', ae2: item.ae2 === true
     };
   }
 
@@ -746,7 +904,8 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     const byIndex = new Map(rows.filter(row => row.index !== null).map(row => [row.index, row]));
     return diagnostics.filter(item => typeof item === 'string' ? item.trim() : typeof item?.title === 'string').map(item => {
       const finding = typeof item === 'string' ? readLegacyHint(item, mspt) : readFinding(item);
-      return { ...finding, ...linkRows(finding, item.rowIndices, rows, byIndex, mods) };
+      const linked = linkRows(finding, item.rowIndices, rows, byIndex, mods);
+      return { ...finding, ...linked, simple: readSimple(item, finding, linked) };
     });
   }
 
@@ -766,7 +925,7 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
       micros: entry.us_per_tick, percent: entry.percent, calls: entry.calls, tp: entry.tp,
       facing: typeof entry.target === 'string' ? entry.target : '', grid: readGrid(entry.grid),
       index: Number.isInteger(entry.rowIndex) ? entry.rowIndex : null, inspection: readInspection(entry.inspection),
-      text: [entry.name, entry.pivot, kind === 'ae2_grid' ? 'ME Network' : '', entry.mod, entry.owner, entry.dim, entry.x, entry.y, entry.z, entry.side, entry.target].join(' ').toLowerCase()
+      text: [entry.name, entry.pivot, kind === 'ae2_grid' ? 'ME Network' : '', entry.mod, modName(entry.mod), entry.owner, entry.dim, entry.x, entry.y, entry.z, entry.side, entry.target].join(' ').toLowerCase()
     })));
 
     for (const row of rows) row.label = row.name.startsWith(`${row.mod}:`) ? row.name.slice(row.mod.length + 1) : row.name;
@@ -1012,6 +1171,111 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     );
   }
 
+  const shortPercent = value => value > 0 && value < 0.1 ? '<0.1%' : `${(value >= 10 ? whole : decimal).format(value)}%`;
+
+  function healthOf({ tps, mspt }) {
+    if (tps < 15) return ['bad', 'Heavy Lag'];
+    return tps < 19.5 || mspt > TICK_BUDGET_MS ? ['warn', 'Lagging'] : ['good', 'Smooth'];
+  }
+
+  function renderHealth() {
+    const { tps, mspt } = state.data.raw;
+    const [tone, word] = healthOf(state.data.raw);
+    const chunks = series('chunks').at(-1);
+    const facts = [['TPS', decimal.format(tps), `/ ${FULL_TPS}`], ['Tick Time', decimal.format(mspt), 'ms'], ['Chunks', chunks === undefined ? 'Unknown' : whole.format(chunks), '']];
+    $('health').className = `card health ${tone}`;
+    $('health').replaceChildren(el('p', 'health-word', word), el('dl', '', ...facts.map(([name, value, unit]) =>
+      el('div', '', el('dt', '', name), el('dd', '', value, ...(unit ? [el('small', '', unit)] : []))))));
+  }
+
+  function causeCard({ simple, percent, owner, tp, rows, link }) {
+    const tone = percent === null ? 'warn' : percent >= 10 ? 'bad' : percent >= NOTABLE_SHARE ? 'warn' : 'mild';
+    const share = percent === null ? el('div', 'share', icon('warn'), el('span', '', 'Not timed'))
+      : el('div', 'share', el('strong', '', shortPercent(percent)), el('span', '', 'of lag'));
+    const line = (className, text, ...content) => {
+      const node = el('p', className, ...content, text);
+      node.title = text;
+      return node;
+    };
+    const text = el('div', 'cause-text', el('h3', '', simple.name, ...(owner ? [el('span', '', owner)] : [])));
+    if (simple.why) text.append(line('cause-why', simple.why));
+    if (simple.fix) text.append(line('cause-fix', simple.fix, el('strong', '', 'Fix: ')));
+    const actions = el('div', 'cause-actions');
+    if (tp) actions.append(copyButton(tp, 'Copy TP'));
+    if (rows.length) {
+      const show = el('button', 'btn', rows.every(isMob) ? 'Show spots' : 'Show blocks');
+      show.type = 'button';
+      show.setAttribute('aria-haspopup', 'dialog');
+      show.addEventListener('click', () => openBlocks(simple.name, percent, rows, link === 'exact' ? '' : 'Everything measured at this spot.'));
+      actions.append(show);
+    }
+    return el('li', `card cause ${tone}`, share, text, ...(actions.childElementCount ? [actions] : []));
+  }
+
+  // Keep the highest-cost finding for each group of blocks first.
+  function pickCauses(findings) {
+    const exact = finding => finding.link === 'exact' && finding.rows.length > 0;
+    const picked = new Set();
+    const taken = new Set();
+    const fresh = finding => !(exact(finding) && finding.rows.some(row => taken.has(row)));
+    const passes = [fresh, () => true];
+    for (const pass of passes) {
+      for (const finding of findings) {
+        if (picked.size === TOP_CAUSES) break;
+        if (picked.has(finding) || !pass(finding)) continue;
+        picked.add(finding);
+        if (exact(finding)) finding.rows.forEach(row => taken.add(row));
+      }
+    }
+    return findings.filter(finding => picked.has(finding));
+  }
+
+  function renderCauses() {
+    const { findings, raw } = state.data;
+    const top = pickCauses(findings || []);
+    $('simple-rescan').hidden = !(findings || []).some(({ fix }) =>
+      splitRescan(fix).warning || fix.includes(RESCAN_AGAIN) || fix.includes('Scan again before changing'));
+    $('causes').replaceChildren(...top.map(causeCard));
+    $('causes').hidden = !top.length;
+    $('causes-calm').hidden = !top.length || healthOf(raw)[0] !== 'good';
+    $('causes-empty').hidden = top.length > 0;
+    $('causes-empty').textContent = findings ? 'No big lag sources found.' : 'Not saved in this older report. Run a new scan.';
+  }
+
+  function renderModBars() {
+    const { mods } = state.data.raw;
+    const top = mods.slice(0, TOP_BARS);
+    const largest = Math.max(0, ...top.map(mod => mod.percent));
+    $('mod-bars').replaceChildren(...top.map(({ mod, percent }) => {
+      const fill = el('i');
+      fill.style.width = `${largest > 0 ? percent / largest * 100 : 0}%`;
+      const bar = el('button', 'mod-bar', el('span', 'mod-name', modName(mod)), el('span', 'bar', fill), el('span', 'num', shortPercent(percent)), icon('next'));
+      bar.type = 'button';
+      bar.setAttribute('aria-haspopup', 'dialog');
+      bar.addEventListener('click', () => openBlocks(modName(mod), percent, state.data.rows.filter(row => row.mod === mod)));
+      return el('li', '', bar);
+    }));
+    if (!top.length) $('mod-bars').append(el('li', 'nothing', 'No mod used measurable time.'));
+  }
+
+  function blockItem(row) {
+    const name = row.kind === 'ae2_grid' ? 'ME Network' : row.name === 'minecraft:item' ? 'Dropped Item' : idName(row.name);
+    return el('li', 'spot',
+      el('div', '', el('h3', '', name), el('div', 'sub', [modName(row.mod), row.owner].filter(Boolean).join(', ')), el('div', 'sub', `${row.x} ${row.y} ${row.z}, ${idName(row.dim)}`)),
+      el('span', 'num', row.percent === 0 && row.micros > 0 ? '<0.1%' : shortPercent(row.percent)), copyButton(row.tp, 'Copy TP'));
+  }
+
+  function openBlocks(title, percent, rows, note = '') {
+    openDetail({ title, rows, note, simple: true, summary: [percent !== null && `${shortPercent(percent)} of lag`, plural(rows.length, rowWord(rows))].filter(Boolean).join(', ') });
+  }
+
+  function selectMode(id) {
+    state.mode = id;
+    markTabs($('modes'), 'mode', MODES, id, () => '');
+    for (const mode of MODES) $(`mode-panel-${mode.id}`).hidden = mode.id !== id;
+    $('downloads').hidden = $('subtitle-scan').hidden = id === 'simple';
+  }
+
   function paddedScale(min, max) {
     const pad = Math.max(1, (max - min) * 0.1);
     return [Math.max(0, Math.floor(min - pad)), Math.ceil(max + pad)];
@@ -1200,24 +1464,27 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   }
 
   function renderDetail() {
-    const { rows, search } = state.detail;
+    const { rows, search, simple } = state.detail;
+    const word = simple ? rowWord(rows) : 'source';
     const found = textMatcher(search);
     const matching = rows.filter(row => found(row.text));
-    $('detail-rows').replaceChildren(...pageOf('detail', matching).map((row, index) => sourceItem(row, index === 0)));
-    $('detail-results').hidden = !rows.length;
-    $('detail-count').textContent = matching.length ? `${rangeText('detail', matching.length, 'source')}${matching.length > 1 ? ', most expensive first' : ''}` : 'No sources match this search.';
+    $('detail-rows').replaceChildren(...pageOf('detail', matching).map((row, index) => simple ? blockItem(row) : sourceItem(row, index === 0)));
+    $('detail-results').hidden = simple ? rows.length <= PAGE : !rows.length;
+    $('detail-count').textContent = matching.length ? `${rangeText('detail', matching.length, word)}${matching.length > 1 ? `, ${simple ? 'slowest' : 'most expensive'} first` : ''}` : `No ${word}s match this search.`;
   }
 
-  function openDetail({ title, summary, rows, finding = null, advised = finding, actions = [], note = '' }) {
-    state.detail = { rows: [...rows].sort(comparator(HOTTEST)), finding: advised, search: '' };
+  function openDetail({ title, summary, rows, finding = null, advised = finding, actions = [], note = '', simple = false }) {
+    state.detail = { rows: [...rows].sort(comparator(HOTTEST)), finding: advised, search: '', simple };
     state.pages.detail = 0;
-    const notes = [note, rows.length && !state.data.inspected && 'This report was saved without the reason per source. Run a new scan to record it.',
-      ['ae2_grid', 'ae2_node'].every(kind => rows.some(row => row.kind === kind)) && 'ME Network time includes the time of its parts, so they should not be added together.'];
+    const nested = ['ae2_grid', 'ae2_node'].every(kind => rows.some(row => row.kind === kind));
+    const notes = simple ? [note, nested && 'Shares of tick time can overlap: networks include their parts.'] : [note, rows.length && !state.data.inspected && 'This report was saved without the reason per source. Run a new scan to record it.',
+      nested && 'ME Network time includes the time of its parts, so they should not be added together.'];
     $('detail-title').textContent = title;
     $('detail-summary').textContent = summary;
     $('detail-advice').replaceChildren(...advice(advised));
     $('detail-actions').replaceChildren(...actions);
     $('detail-search').hidden = rows.length <= PAGE;
+    $('detail-query-label').textContent = `Search these ${simple ? rowWord(rows) : 'source'}s`;
     $('detail-query').value = '';
     $('detail-note').textContent = notes.filter(Boolean).join(' ');
     renderDetail();
@@ -1619,7 +1886,7 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
     const select = $('picker');
     select.disabled = !state.reports.length;
     select.replaceChildren(...state.reports.map(report => new Option(
-      `${dateFormat.format(report.timestamp)}, ${report.scope}: ${decimal.format(report.mspt)} MSPT, ${decimal.format(report.tps)} TPS`, report.id)));
+      `${dateFormat.format(report.timestamp)}, ${report.scope}: ${decimal.format(report.mspt)} ms, ${decimal.format(report.tps)} TPS`, report.id)));
     if (!state.reports.length) select.append(new Option('No reports'));
     else if (state.id !== null) select.value = state.id;
   }
@@ -1644,7 +1911,11 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
       for (const list of Object.keys(LISTS)) state.pages[list] = 0;
       state.filters.finding = '';
       $('title').textContent = data.raw.server || 'Server report';
-      $('subtitle').textContent = `${dateFormat.format(summary.timestamp)}, scope ${data.raw.scope}, ${plural(data.raw.ticks, 'tick')} measured`;
+      $('subtitle').textContent = dateFormat.format(summary.timestamp);
+      $('subtitle-scan').textContent = `, scope ${data.raw.scope}, ${plural(data.raw.ticks, 'tick')} measured`;
+      renderHealth();
+      renderCauses();
+      renderModBars();
       renderStats();
       renderFilterOptions();
       syncFilters();
@@ -1732,6 +2003,8 @@ th.tp, td.tp { width: 106px; padding-right: 0; text-align: right; }
   document.querySelectorAll('[data-pager]').forEach(buildPager);
   buildTabs($('tabs'), 'tab', TABS, () => 'panel', () => state.tab, selectTab);
   buildTabs($('views'), 'view', VIEWS, id => `panel-${id}`, () => state.view, selectView);
+  buildTabs($('modes'), 'mode', MODES, id => `mode-panel-${id}`, () => state.mode, selectMode);
+  selectMode(state.mode);
   $('all-findings').addEventListener('click', () => {
     selectView('diagnostics');
     $('view-diagnostics').focus();

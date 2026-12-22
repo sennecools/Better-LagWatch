@@ -27,6 +27,10 @@ public final class Diagnostics {
     static final int SHORT_SCAN_TICKS = 5;
     static final int WARM_SCAN_TICKS = 200;
     static final String OVERLAP = " May overlap other findings; do not add them up.";
+    static final String ONE_TIME = " instead of a lasting cost.";
+    static final String MOD_TOTAL = "Mod total: ";
+    static final String BLOCK_TOTAL = "Block total: ";
+    static final String LOADED_CHUNKS = " loaded chunks";
     private static final String STILL_COSTLY = " If it stays this costly: ";
     public static final String WARM_RESCAN =
             "Before you change anything, rescan for at least 200 ticks a while after the server start or reload.";
@@ -47,8 +51,10 @@ public final class Diagnostics {
                     + " together different offsets (for example EVERY 100 GLOBAL PLUS 5 TICKS) to avoid spikes.";
     private static final String PIPEZ_FIX =
             "Use fewer extracting sides, add filters and avoid pulling from empty or into full inventories.";
-    private static final Map<String, String> MOD_NAMES = Map.of(
+    static final Map<String, String> MOD_NAMES = Map.of(
             AE2, "Applied Energistics 2",
+            "advanced_ae", "Advanced AE",
+            "extendedae", "ExtendedAE",
             BOTANY_POTS, "Botany Pots",
             "create", "Create",
             "mekanism", "Mekanism",
@@ -69,6 +75,21 @@ public final class Diagnostics {
         public Finding(String title, double impactUs, double percentOfTick, String owner, String location, String tp,
                 String why, String fix, boolean ae2) {
             this(title, impactUs, percentOfTick, owner, location, tp, why, fix, ae2, List.of());
+        }
+
+        /** What this is about, in a player's words. */
+        public String simpleName() {
+            return PlayerAdvice.of(this).name();
+        }
+
+        /** The cause in at most ten plain words. */
+        public String simpleWhy() {
+            return PlayerAdvice.of(this).why();
+        }
+
+        /** What to do in at most ten plain words. */
+        public String simpleFix() {
+            return PlayerAdvice.of(this).fix();
         }
     }
 
@@ -123,7 +144,7 @@ public final class Diagnostics {
                 findings.add(finding(report,
                         (count > 0 ? "About " + count(count, "entity", "entities") : "Costly entities") + " in one chunk",
                         micros, hottest(entities, Row::micros),
-                        advice(report, entities, Row::micros, "Ticking them takes " + cost(micros) + ", mostly " + commonest(entities) + ".",
+                        advice(report, entities, Row::micros, "Ticking them takes " + cost(micros) + ", mostly " + costliest(entities) + ".",
                                 "Cull or spread out mobs and collect dropped items."), false, entities));
                 reported.add(entities);
             }
@@ -138,9 +159,9 @@ public final class Diagnostics {
             if (mod.equals(VANILLA)) {
                 List<Row> blocks = rows.stream().filter(row -> !ENTITY_KINDS.contains(row.kind())).toList();
                 group(blocks, Row::name).forEach((name, same) ->
-                        total(report, "Block total: " + name, same, own, blockFix(name)).ifPresent(findings::add));
+                        total(report, BLOCK_TOTAL + name, same, own, blockFix(name)).ifPresent(findings::add));
             } else if (mod.equals(AE2) || !alreadyReported(reported, mod, rows)) {
-                total(report, "Mod total: " + MOD_NAMES.getOrDefault(mod, mod), rows, own, modFix(mod, rows, own))
+                total(report, MOD_TOTAL + MOD_NAMES.getOrDefault(mod, mod), rows, own, modFix(mod, rows, own))
                         .map(Diagnostics::overlapping).ifPresent(findings::add);
             }
         });
@@ -204,7 +225,7 @@ public final class Diagnostics {
         };
     }
 
-    private static boolean isolated(Row row) {
+    static boolean isolated(Row row) {
         return row.grid() != null && row.grid().nodes() >= 1 && row.grid().nodes() <= AeFindings.TINY_NODES;
     }
 
@@ -224,7 +245,7 @@ public final class Diagnostics {
                     "Cull mob farms, collect dropped items and lower the mob spawn limits."));
         }
         if (chunks > MANY_CHUNKS) {
-            findings.add(unmeasured(chunks + " loaded chunks",
+            findings.add(unmeasured(chunks + LOADED_CHUNKS,
                     "This is the peak over all dimensions. The scan does not time chunk ticking, random ticks and spawning, "
                             + "so the impact of this count is unknown.",
                     "Lower the view and simulation distance, and remove unused force-loaded chunks and chunk loaders."));
@@ -246,7 +267,7 @@ public final class Diagnostics {
         boolean brief = shortScan(report);
         String warmUp = brief ? warmUp(rows, own) : "";
         String cause = warmUp.isEmpty() ? why : why + " This scan covers only " + count(report.ticks(), "tick", "ticks") + ", so this can be "
-                + warmUp + " instead of a lasting cost.";
+                + warmUp + ONE_TIME;
         Advice advice = observed(rows, own, cause, fix, brief ? " Observed when the scan ended, not proof of the cause: " : " ");
         return brief ? new Advice(advice.why(), WARM_RESCAN + STILL_COSTLY + advice.fix()) : advice;
     }
@@ -302,10 +323,8 @@ public final class Diagnostics {
         return spot.x() + " " + spot.y() + " " + spot.z();
     }
 
-    private static String commonest(List<Row> entities) {
-        Map<String, Long> calls = new LinkedHashMap<>();
-        entities.forEach(row -> calls.merge(row.name(), row.calls(), Long::sum));
-        return calls.entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow().getKey();
+    static String costliest(List<Row> entities) {
+        return heaviest(entities, Row::name, Row::micros).getKey();
     }
 
     private static List<List<Row>> byChunk(List<Row> rows, Predicate<Row> rule) {
