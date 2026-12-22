@@ -9,6 +9,7 @@ import com.betterlagwatch.core.Session;
 import com.betterlagwatch.core.Watchdog;
 import com.betterlagwatch.integration.Claims;
 import com.betterlagwatch.profiler.EntityCounter;
+import com.betterlagwatch.profiler.HotspotInspector;
 import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Sampler;
@@ -223,7 +224,7 @@ public final class BetterLagWatch {
         private void finish() {
             Session done = session;
             session = null;
-            List<Row> rows = Sampler.finish(done.ticks(), Claims::owner);
+            List<Row> rows = HotspotInspector.enrich(server, Sampler.finish(done.ticks(), Claims::owner));
             long heapBytes = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
             if (done.player() == null) {
                 latestWorld = done.report(System.currentTimeMillis(), heapBytes, gcMillis(), rows);

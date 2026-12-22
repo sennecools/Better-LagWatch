@@ -5,6 +5,7 @@ import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -12,11 +13,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 final class AeFindings {
     static final double COSTLY_MICROS = 100.0;
+    static final int TINY_NODES = 2;
+    static final int MANY_TINY_GRIDS = 100;
 
     private static final String TARGET_SEPARATOR = " -> ";
+    private static final String PATHING = "PathingService";
     private static final Set<String> LARGE_STORAGE_MODS = Set.of(
             "sophisticatedstorage", "sophisticatedbackpacks", "functionalstorage", "ironchest", "ironchests");
 
@@ -24,35 +29,82 @@ final class AeFindings {
     }
 
     private record Diagnosis(String problem, String why, String fix) {
+        Diagnosis inspected(Row row) {
+            Row.Inspection inspection = row.inspection();
+            return inspection == null ? this : new Diagnosis(problem, inspection.why(), inspection.fix());
+        }
     }
 
     private record Service(String name, double micros, Diagnosis diagnosis) {
     }
 
-    /** One finding per costly ME network and per costly ME device, most expensive first; device time is also part of its network. */
+    private record Area(String owner, String dim) {
+    }
+
+    /** Costly ME networks, ME devices and clusters of tiny networks, most expensive first; device and cluster time is also network time. */
     static List<Diagnostics.Finding> collect(Report report) {
-        return report.rows().stream()
+        Stream<Diagnostics.Finding> single = report.rows().stream()
                 .map(row -> switch (row.kind()) {
-                    case "ae2_grid" -> network(row, report.mspt());
+                    case "ae2_grid" -> network(row, report);
                     case "ae2_node" -> device(row, report.mspt());
                     default -> null;
                 })
-                .filter(Objects::nonNull)
+                .filter(Objects::nonNull);
+        return Stream.concat(single, tinyNetworks(report))
                 .sorted(Comparator.comparingDouble(Diagnostics.Finding::impactUs).reversed())
                 .toList();
     }
 
-    private static Diagnostics.Finding network(Row row, double mspt) {
+    private static Stream<Diagnostics.Finding> tinyNetworks(Report report) {
+        Map<Area, List<Row>> areas = report.rows().stream().filter(AeFindings::tiny).collect(Collectors.groupingBy(
+                row -> new Area(row.owner() == null ? "" : row.owner(), row.spot().dim()), LinkedHashMap::new, Collectors.toList()));
+        return areas.values().stream()
+                .filter(grids -> grids.size() >= MANY_TINY_GRIDS && Breakdown.inclusiveMicros(grids) >= Diagnostics.COSTLY_TOTAL_MICROS)
+                .map(grids -> tinyNetworks(grids, report));
+    }
+
+    private static boolean tiny(Row row) {
+        return row.kind().equals("ae2_grid") && row.grid() != null && row.grid().nodes() >= 1 && row.grid().nodes() <= TINY_NODES;
+    }
+
+    private static Diagnostics.Finding tinyNetworks(List<Row> grids, Report report) {
+        double micros = Breakdown.inclusiveMicros(grids);
+        long chunks = grids.stream().map(row -> List.of(row.spot().x() >> 4, row.spot().z() >> 4)).distinct().count();
+        Map.Entry<String, Long> commonest = grids.stream()
+                .collect(Collectors.groupingBy(Row::name, LinkedHashMap::new, Collectors.counting()))
+                .entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow();
+        String why = String.format(Locale.ROOT, "Each has only 1 or 2 nodes, but AE2 ticks every network separately. Together they take %s"
+                + " in %d %s. Most common pivot: %d × %s. This includes profiler overhead, which adds up over many small networks."
+                + " May overlap other findings; do not add them up.",
+                cost(micros), chunks, chunks == 1 ? "chunk" : "chunks", commonest.getValue(), commonest.getKey());
+        Row hottest = grids.stream().max(Comparator.comparingDouble(Row::micros)).orElseThrow();
+        return finding(hottest, grids.size() + " tiny ME networks", micros, report.mspt(), "", why,
+                (report.ticks() < Diagnostics.WARM_SCAN_TICKS ? Diagnostics.WARM_RESCAN + " If it stays this costly: " : "")
+                + "Remove idle growth accelerators first. You can also connect isolated devices into fewer networks, but a network can use"
+                + " only one crystal resonance generator, so a combined network needs another shared power source.", grids);
+    }
+
+    private static Diagnostics.Finding network(Row row, Report report) {
         GridStats grid = row.grid();
         if (grid == null) {
             return null;
         }
         return dominant(grid).map(service -> {
-            Diagnosis diagnosis = service.diagnosis();
+            Diagnosis diagnosis = service.name().equals(PATHING) && Diagnostics.shortScan(report)
+                    ? startup(report.ticks(), row.inspection()) : service.diagnosis().inspected(row);
             String why = String.format(Locale.ROOT, "%s takes %s of this network's %s. %s%s Pivot: %s.",
                     service.name(), cost(service.micros()), cost(row.micros()), diagnosis.why(), others(grid, service.name()), row.name());
-            return finding(row, row.displayName() + ": " + diagnosis.problem(), service.micros(), mspt, "", why, diagnosis.fix());
+            return finding(row, row.displayName() + ": " + diagnosis.problem(), service.micros(), report.mspt(), "", why, diagnosis.fix(), List.of(row));
         }).orElse(null);
+    }
+
+    // Every network paths once when it loads, so a short scan cannot tell that from repeated reboots.
+    private static Diagnosis startup(int ticks, Row.Inspection inspection) {
+        return new Diagnosis("channel calculation",
+                "AE2 calculates channels once when a network loads and again when it changes. This scan covers only " + ticks
+                        + (ticks == 1 ? " tick" : " ticks") + ", so it cannot tell which of the two this was."
+                        + (inspection == null ? "" : " Observed separately, not shown to cause this time: " + inspection.why()),
+                Diagnostics.WARM_RESCAN + (inspection == null ? "" : " If it stays this costly: " + inspection.fix()));
     }
 
     private static Optional<Service> dominant(GridStats grid) {
@@ -65,7 +117,7 @@ final class AeFindings {
 
     private static Diagnosis diagnose(String service, GridStats grid) {
         return switch (service) {
-            case "PathingService" -> new Diagnosis("network reboots",
+            case PATHING -> new Diagnosis("network reboots",
                     "AE2 only recalculates channels after the network changes, such as a cable, device or chunk joining or leaving, so it rebooted during the scan.",
                     "One reboot is harmless; if a second scan shows it again, force-load every chunk the network crosses and look for"
                             + " toggle buses, quantum links or a power supply that keep switching on and off.");
@@ -106,9 +158,9 @@ final class AeFindings {
             return null;
         }
         String target = target(row.side());
-        Diagnosis diagnosis = diagnose(row.name(), target);
+        Diagnosis diagnosis = diagnose(row.name(), target).inspected(row);
         String title = diagnosis.problem() + (target.isEmpty() ? "" : TARGET_SEPARATOR + target);
-        return finding(row, title, row.micros(), mspt, row.side(), diagnosis.why(), diagnosis.fix());
+        return finding(row, title, row.micros(), mspt, row.side(), diagnosis.why(), diagnosis.fix(), List.of(row));
     }
 
     private static Diagnosis diagnose(String device, String target) {
@@ -129,11 +181,12 @@ final class AeFindings {
                 "Check what it is working on, and remove it or give it less work if it is not needed.");
     }
 
-    private static Diagnostics.Finding finding(Row row, String title, double micros, double mspt, String side, String why, String fix) {
+    private static Diagnostics.Finding finding(Row row, String title, double micros, double mspt, String side, String why, String fix,
+            List<Row> rows) {
         String position = row.spot().x() + " " + row.spot().y() + " " + row.spot().z() + " in " + row.spot().dim();
         return new Diagnostics.Finding(title, micros, mspt > 0 ? micros / (mspt * 1000.0) * 100.0 : 0.0,
                 row.owner() == null ? "" : row.owner(),
-                side.isEmpty() ? position : position + ", facing " + side, row.tp(), why, fix, true);
+                side.isEmpty() ? position : position + ", facing " + side, row.tp(), why, fix, true, rows);
     }
 
     private static String target(String side) {

@@ -6,6 +6,7 @@ import com.betterlagwatch.profiler.Report;
 import com.betterlagwatch.profiler.Row;
 import com.betterlagwatch.profiler.Spot;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -174,7 +175,7 @@ class ExportsTest {
         for (int i = 0; i < findings.size(); i++) {
             Diagnostics.Finding finding = findings.get(i);
             JsonObject entry = diagnostics.get(i).getAsJsonObject();
-            assertEquals(List.of("title", "impactUs", "percentOfTick", "owner", "location", "tp", "why", "fix", "ae2"),
+            assertEquals(List.of("title", "impactUs", "percentOfTick", "owner", "location", "tp", "why", "fix", "ae2", "rowIndices"),
                     List.copyOf(entry.keySet()));
             assertEquals(finding.title(), entry.get("title").getAsString());
             assertEquals(finding.impactUs(), entry.get("impactUs").getAsDouble(), 0.005001);
@@ -185,7 +186,223 @@ class ExportsTest {
             assertEquals(finding.why(), entry.get("why").getAsString());
             assertEquals(finding.fix(), entry.get("fix").getAsString());
             assertEquals(finding.ae2(), entry.get("ae2").getAsBoolean());
+            assertEquals(finding.rows(), indices(entry).stream().map(report.rows()::get).toList());
         }
+    }
+
+    private static List<Integer> indices(JsonObject finding) {
+        return finding.getAsJsonArray("rowIndices").asList().stream().map(JsonElement::getAsInt).toList();
+    }
+
+    private static Row at(int x, String kind, String name, double micros, String inspected) {
+        return new Row(new Spot(OVERWORLD, x, 64, 0), kind, name, name.split(":")[0], "", "Alex", micros, 200, null,
+                inspected == null ? null : new Row.Inspection(inspected + " why.", inspected + " fix."));
+    }
+
+    private static JsonObject diagnostic(JsonObject json, String title) {
+        return json.getAsJsonArray("diagnostics").asList().stream().map(JsonElement::getAsJsonObject)
+                .filter(entry -> entry.get("title").getAsString().startsWith(title)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void rowIndexIsTheReportPositionAcrossInterleavedKinds() {
+        Report report = report("world", List.of(at(0, "block", "create:saw", 9.0, null), at(1, "entity", "minecraft:cow", 8.0, null),
+                at(2, "block", "create:saw", 7.0, null), at(3, "entity", "minecraft:cow", 6.0, null)));
+        JsonObject kinds = json(report).getAsJsonObject("rows_by_kind");
+
+        for (JsonElement kind : kinds.asMap().values()) {
+            for (JsonElement element : kind.getAsJsonArray()) {
+                JsonObject row = element.getAsJsonObject();
+                assertEquals(report.rows().get(row.get("rowIndex").getAsInt()).spot().x(), row.get("x").getAsInt());
+            }
+        }
+        assertEquals(1, kinds.getAsJsonArray("entity").get(0).getAsJsonObject().get("rowIndex").getAsInt());
+        assertEquals(2, kinds.getAsJsonArray("block").get(1).getAsJsonObject().get("rowIndex").getAsInt());
+    }
+
+    @Test
+    void findingsListExactlyTheirOwnRows() {
+        JsonObject json = json(report("world", List.of(
+                at(0, "block", "pipez:item_pipe", 900.0, null),
+                at(1, "entity", "minecraft:cow", 800.0, null),
+                at(40, "block", "pipez:item_pipe", 700.0, null),
+                at(2, "block", "pipez:fluid_pipe", 600.0, null),
+                at(3, "entity", "minecraft:player", 500.0, null),
+                at(4, "block", "sfm:manager", 400.0, null))));
+
+        assertEquals(List.of(0, 3), indices(diagnostic(json, "2 Pipez pipes")));
+        assertEquals(List.of(2), indices(diagnostic(json, "1 Pipez pipe ")));
+        assertEquals(List.of(0, 2, 3), indices(diagnostic(json, "Mod total: Pipez")));
+        assertEquals(List.of(1), indices(diagnostic(json, "About 1 entity")));
+        assertEquals(List.of(5), indices(diagnostic(json, "Costly SFM manager")));
+    }
+
+    @Test
+    void unmeasuredFindingsHaveNoRows() {
+        Report report = new Report(0L, "world", 1, 50.0, 20.0, 0L, 0L, List.of(BLOCK), List.of(new Report.Point(50.0, 20.0, 0, 9_000)));
+
+        assertEquals(List.of(), indices(diagnostic(json(report), "9000 loaded chunks")));
+    }
+
+    @Test
+    void inspectionIsExportedOnlyWhenAvailable() {
+        JsonArray rows = json(report("world", List.of(at(0, "block", "create:saw", 9.0, "Saw"), at(1, "block", "create:saw", 8.0, null))))
+                .getAsJsonObject("rows_by_kind").getAsJsonArray("block");
+
+        assertEquals(JsonParser.parseString("{\"why\":\"Saw why.\",\"fix\":\"Saw fix.\"}"), rows.get(0).getAsJsonObject().get("inspection"));
+        assertFalse(rows.get(1).getAsJsonObject().has("inspection"));
+    }
+
+    @Test
+    void singleSourceFindingsUseTheirInspection() {
+        JsonObject json = json(report("world", List.of(
+                at(0, "block", "sfm:manager", 400.0, "Manager"), at(1, "ae2_node", "ae2:import_bus", 300.0, "Bus"))));
+
+        JsonObject manager = diagnostic(json, "Costly SFM manager");
+        assertEquals("This manager's program takes 400 µs/t. Manager why.", manager.get("why").getAsString());
+        assertEquals("Manager fix.", manager.get("fix").getAsString());
+        JsonObject bus = diagnostic(json, "ae2:import_bus");
+        assertEquals("Bus why.", bus.get("why").getAsString());
+        assertEquals("Bus fix.", bus.get("fix").getAsString());
+        assertEquals(List.of(1), indices(bus));
+    }
+
+    @Test
+    void networkInspectionKeepsTheMeasuredServiceCost() {
+        Row grid = new Row(GRID.spot(), "ae2_grid", PIVOT, "ae2", "", "Alex", 400.0, 200,
+                new GridStats(42, 7, 1, Map.of("CraftingService", 300.0)), new Row.Inspection("Network why.", "Network fix."));
+        JsonObject finding = diagnostic(json(report("world", List.of(grid))), "ME Network");
+
+        assertEquals("CraftingService takes 300 µs/t of this network's 400 µs/t. Network why. Pivot: " + PIVOT + ".",
+                finding.get("why").getAsString());
+        assertEquals("Network fix.", finding.get("fix").getAsString());
+    }
+
+    private static JsonObject pots(int ticks, double micros, String inspected) {
+        return diagnostic(json(new Report(0L, "auto", ticks, 2000.0, 0.5, 0L, 0L, List.of(
+                at(0, "block", "botanypots:botany_pot", micros, inspected), at(1, "block", "botanypots:botany_pot", 600.0, null)))),
+                "Mod total: Botany Pots");
+    }
+
+    @Test
+    void costlyPotInAShortScanIsAPossibleWarmUpAndNotBlamedOnItsState() {
+        JsonObject finding = pots(2, 777_700.0, "Blocked");
+        String why = finding.get("why").getAsString();
+
+        assertTrue(why.contains("only 2 ticks, so this can be a one-time soil and crop recipe cache warm-up"), why);
+        assertTrue(why.contains("Observed separately, not shown to cause this time: botanypots:botany_pot at 0 64 0"), why);
+        assertTrue(why.contains("Blocked why."), why);
+        String fix = finding.get("fix").getAsString();
+        assertTrue(fix.startsWith("Before you change anything, rescan for at least 200 ticks"), fix);
+        assertTrue(fix.contains("If it stays this costly: At 0 64 0 in minecraft:overworld: Blocked fix."), fix);
+        assertFalse(pots(5, 100_000.0, null).get("why").getAsString().contains("Observed separately"));
+    }
+
+    @Test
+    void sfmAdviceAlsoSpreadsTheTriggers() {
+        String fix = diagnostic(json(report("world", List.of(at(0, "block", "sfm:manager", 400.0, null)))), "Costly SFM manager")
+                .get("fix").getAsString();
+        assertTrue(fix.contains("EVERY 100 TICKS") && fix.contains("EVERY 100 GLOBAL PLUS 5 TICKS"), fix);
+    }
+
+    @Test
+    void sfmManagersInAShortScanMayStillBeCompiling() {
+        JsonObject json = json(new Report(0L, "auto", 2, 2000.0, 0.5, 0L, 0L, List.of(
+                at(0, "block", "sfm:manager", 44_379.0, "Labels"), at(1, "block", "sfm:manager", 300.0, null))));
+
+        for (String title : List.of("Costly SFM manager", "Mod total: Super Factory Manager")) {
+            JsonObject finding = diagnostic(json, title);
+            String why = finding.get("why").getAsString();
+            assertTrue(why.contains("one-time program compilation after the manager was loaded"), why);
+            assertTrue(why.indexOf("not shown to cause this time") < why.indexOf("Labels why."), why);
+            assertTrue(finding.get("fix").getAsString().startsWith("Before you change anything, rescan for at least 200 ticks"));
+        }
+    }
+
+    @Test
+    void longScansAndCheaperPotsAreNotCalledWarmUp() {
+        for (JsonObject finding : List.of(pots(6, 777_700.0, "Blocked"), pots(2, 99_999.0, "Blocked"))) {
+            assertFalse(finding.get("why").getAsString().contains("warm-up"));
+            assertTrue(finding.get("fix").getAsString().startsWith("At 0 64 0 in minecraft:overworld: Blocked fix. In general: "));
+        }
+    }
+
+    private static Row tinyGrid(int i, String owner, String dim, int nodes, double micros) {
+        return new Row(new Spot(dim, i % 64, 64, 0), "ae2_grid", "[AE2 Grid] ae2:growth_accelerator", "ae2", "", owner, micros, 200,
+                new GridStats(nodes, 0, 0, Map.of("TickManagerService", 1.0)));
+    }
+
+    private static List<JsonObject> tinyClusters(List<Row> rows) {
+        return json(report("world", rows)).getAsJsonArray("diagnostics").asList().stream().map(JsonElement::getAsJsonObject)
+                .filter(entry -> entry.get("title").getAsString().endsWith("tiny ME networks")).toList();
+    }
+
+    @Test
+    void manyTinyNetworksAreOneFindingPerOwnerAndDimension() {
+        List<Row> rows = new ArrayList<>();
+        List<Integer> expected = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            expected.add(rows.size());
+            rows.add(tinyGrid(i, "Alex", OVERWORLD, 1 + i % 2, 10.0));
+            rows.add(tinyGrid(i, "Alex", OVERWORLD, i % 2 == 0 ? 3 : GridStats.UNKNOWN, 10.0));
+            if (i < 99) {
+                rows.add(tinyGrid(i, "Sam", OVERWORLD, 2, 10.0));
+                rows.add(tinyGrid(i, "Alex", "minecraft:the_nether", 2, 10.0));
+            }
+        }
+        List<JsonObject> clusters = tinyClusters(rows);
+
+        assertEquals(1, clusters.size());
+        JsonObject finding = clusters.getFirst();
+        assertEquals("100 tiny ME networks", finding.get("title").getAsString());
+        assertEquals(1000.0, finding.get("impactUs").getAsDouble());
+        assertEquals("Alex", finding.get("owner").getAsString());
+        assertEquals(expected, indices(finding));
+        String why = finding.get("why").getAsString();
+        assertTrue(why.contains("1000 µs/t in 4 chunks. Most common pivot: 100 × [AE2 Grid] ae2:growth_accelerator."), why);
+        String fix = finding.get("fix").getAsString();
+        assertTrue(fix.startsWith("Remove idle growth accelerators first."), fix);
+        assertTrue(fix.contains("only one crystal resonance generator, so a combined network needs another shared power source"), fix);
+    }
+
+    @Test
+    void tinyNetworksNeedAWarmScanBeforeAnyAdvice() {
+        List<Row> rows = IntStream.range(0, 100).mapToObj(i -> tinyGrid(i, "Alex", OVERWORLD, 2, 10.0)).toList();
+        String fix = diagnostic(json(new Report(0L, "auto", 199, 50.0, 20.0, 0L, 0L, rows)), "100 tiny").get("fix").getAsString();
+
+        assertTrue(fix.startsWith("Before you change anything, rescan for at least 200 ticks"), fix);
+        assertTrue(fix.contains("If it stays this costly: Remove idle growth accelerators first."), fix);
+    }
+
+    @Test
+    void cheapTinyNetworksGiveNoClusterFinding() {
+        assertEquals(List.of(), tinyClusters(IntStream.range(0, 100).mapToObj(i -> tinyGrid(i, null, OVERWORLD, 2, 4.9)).toList()));
+        assertEquals(1, tinyClusters(IntStream.range(0, 100).mapToObj(i -> tinyGrid(i, null, OVERWORLD, 2, 5.0)).toList()).size());
+    }
+
+    @Test
+    void pathingInAShortScanIsNotCalledAReboot() {
+        Row grid = new Row(GRID.spot(), "ae2_grid", PIVOT, "ae2", "", "Alex", 900.0, 2,
+                new GridStats(42, 0, 0, Map.of("PathingService", 800.0)), new Row.Inspection("Network why.", "Network fix."));
+        JsonObject finding = diagnostic(json(new Report(0L, "auto", 2, 50.0, 20.0, 0L, 0L, List.of(grid))), "ME Network");
+
+        assertEquals("ME Network (42 nodes): channel calculation", finding.get("title").getAsString());
+        String why = finding.get("why").getAsString();
+        assertFalse(why.contains("reboot"), why);
+        assertTrue(why.contains("covers only 2 ticks"), why);
+        assertTrue(why.contains("not shown to cause this time: Network why."), why);
+        assertTrue(finding.get("fix").getAsString().endsWith("If it stays this costly: Network fix."));
+    }
+
+    @Test
+    void groupFindingsTieTheInspectionToTheCostliestInspectedSource() {
+        JsonObject finding = diagnostic(json(report("world", List.of(at(0, "block", "pipez:item_pipe", 900.0, null),
+                at(1, "block", "pipez:item_pipe", 800.0, "Second"), at(2, "block", "pipez:item_pipe", 700.0, "Third")))), "3 Pipez pipes");
+
+        assertEquals("Together they take 2400 µs/t; the most expensive one takes 900 µs/t. "
+                + "pipez:item_pipe at 1 64 0 in minecraft:overworld (800 µs/t): Second why.", finding.get("why").getAsString());
+        assertTrue(finding.get("fix").getAsString().startsWith("At 1 64 0 in minecraft:overworld: Second fix. In general: Use fewer extracting sides"));
+        assertEquals(List.of(0, 1, 2), indices(finding));
     }
 
     @Test

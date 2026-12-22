@@ -133,6 +133,29 @@ class WebServerTest {
     }
 
     @Test
+    void dashboardLinksModsAndFindingsToTheirSourcesInADialog() throws Exception {
+        String page = get("/").body();
+
+        assertTrue(page.contains("<dialog class=\"detail\" id=\"detail\" aria-labelledby=\"detail-title\""));
+        assertTrue(page.contains("id=\"detail-title\""));
+        assertTrue(page.contains("item.rowIndices"));
+        assertTrue(page.contains("entry.rowIndex"));
+        assertTrue(page.contains("entry.inspection"));
+    }
+
+    @Test
+    void servesRowLinksAndInspectionsUnchanged() throws Exception {
+        String json = report("2026-12-20T10:00:00Z", "world").replaceFirst("\\{", """
+                {"diagnostics":[{"title":"Botany Pots","why":"Warm-up","fix":"Scan again","rowIndices":[7]}],
+                "rows_by_kind":{"block":[{"rowIndex":7,"name":"botanypots:botany_pot",
+                "inspection":{"why":"Output is full","fix":"Empty it"}},{"rowIndex":3,"name":"minecraft:hopper"}]},""");
+        write(OLD + ".json", json);
+
+        assertEquals(1, list().size());
+        assertEquals(json, get("/api/report/" + OLD + ".json").body());
+    }
+
+    @Test
     void listsAndServesReportsWithFindingObjects() throws Exception {
         String json = report("2026-12-20T10:00:00Z", "world").replaceFirst("\\{", """
                 {"diagnostics":[{"title":"SFM manager","impactUs":44379.0,"percentOfTick":2.15,"owner":"","location":"",

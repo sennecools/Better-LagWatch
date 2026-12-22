@@ -122,11 +122,12 @@ main { padding-block: 28px 64px; }
 .mods { margin-top: 12px; padding: 8px; border-radius: 17px; }
 .mod { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: center; gap: 4px; }
 .mod-pick {
-  display: grid; grid-template-columns: minmax(110px, 200px) minmax(60px, 1fr) 96px 60px; align-items: center; gap: 14px;
+  display: grid; grid-template-columns: minmax(110px, 200px) minmax(60px, 1fr) 96px 60px 16px; align-items: center; gap: 14px;
   width: 100%; min-height: 40px; padding: 4px 12px;
   border: 1px solid transparent; border-radius: 8px; background: none; text-align: left;
 }
-.mod-pick[aria-pressed="true"] { background: var(--raised); border-color: var(--accent); }
+.mod-pick .icon { color: var(--muted); }
+.mod-pick.filtered { background: var(--raised); border-color: var(--accent); }
 .mod-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar { height: 10px; }
 .bar i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--bar); }
@@ -166,7 +167,7 @@ main { padding-block: 28px 64px; }
 .scale { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .findings { margin-top: 12px; padding-block: 4px; }
-.finding { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 104px; align-items: start; gap: 4px 16px; padding-block: 12px; overflow-wrap: anywhere; }
+.finding { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 104px; align-items: start; gap: 4px 16px; padding-block: 12px; overflow-wrap: anywhere; }
 .finding + .finding { border-top: 1px solid var(--line); }
 .finding h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .finding .tag { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: var(--raised); font-size: 12px; font-weight: 500; color: var(--accent); white-space: nowrap; }
@@ -175,7 +176,13 @@ main { padding-block: 28px 64px; }
 #warnings .icon { margin-top: 3px; color: var(--warn); }
 #top-findings .why, #warnings .why { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .finding .impact { font-weight: 600; }
-.finding .copy { justify-self: end; margin-block: -4px; }
+.finding .copy { position: relative; justify-self: end; margin-block: -4px; }
+.finding .open { padding: 0; border: 0; background: none; font-weight: inherit; text-align: left; overflow-wrap: anywhere; }
+.finding .open::after { content: ""; position: absolute; inset: 0 -12px; border-radius: 8px; }
+.finding .open:focus-visible { outline: none; }
+.finding .open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.finding .hint { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 13px; font-weight: 500; color: var(--accent); }
+.finding .hint .icon { width: 12px; height: 12px; }
 .empty { margin-top: 12px; color: var(--muted); }
 
 .grids { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); align-items: start; gap: 16px; margin-top: 12px; }
@@ -191,6 +198,31 @@ main { padding-block: 28px 64px; }
 .filters label { display: block; margin-bottom: 4px; font-size: 13px; color: var(--muted); }
 .filters .btn { padding-inline: 14px; }
 .count { margin: 16px 0 8px; font-size: 13px; color: var(--muted); }
+
+html:has(.detail[open]) { overflow: hidden; }
+.detail {
+  width: min(880px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 48px); padding: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text);
+}
+.detail[open] { display: flex; flex-direction: column; }
+.detail::backdrop { background: oklch(0 0 0 / 0.6); }
+.detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.detail-head h2 { overflow-wrap: anywhere; }
+.detail-head h2:focus { outline: none; }
+.detail-body { padding: 16px 20px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.advice { margin: 0; overflow-wrap: anywhere; }
+.advice dt { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.advice dd { margin: 0; max-width: 80ch; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.detail-actions:empty { display: none; }
+#detail-search { margin-top: 16px; }
+.source { padding-block: 14px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.source-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.source h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.source summary { min-height: 40px; padding-block: 9px; color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; }
+.command { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; padding: 2px 2px 2px 12px; border-radius: 8px; background: var(--page); }
+.command code { min-width: 0; font-family: var(--mono); font-size: 13px; user-select: all; }
+.command .copy { flex: none; }
 
 table { width: 100%; border-collapse: collapse; }
 thead th {
@@ -244,6 +276,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   .tab:hover, thead button:hover { color: var(--text); }
   .mod-pick:hover, tbody tr:hover { background: var(--surface); }
   .mods .mod-pick:hover { background: var(--raised); }
+  .finding:hover .open { text-decoration: underline; text-underline-offset: 3px; }
   .copy:not(.done):hover { background: var(--hover); color: var(--text); }
 }
 @media (max-width: 1100px) {
@@ -270,7 +303,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   .lane-info { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
   .stat-value { font-size: 28px; }
   .stat-top { flex-wrap: wrap; }
-  .mod-pick { grid-template-columns: minmax(0, 1fr) auto 52px; gap: 4px 10px; padding-block: 8px; }
+  .mod-pick { grid-template-columns: minmax(0, 1fr) auto 52px 12px; gap: 4px 10px; padding-block: 8px; }
   .mod-pick .bar { grid-column: 1 / -1; grid-row: 2; height: 6px; }
   thead th, tbody td { padding-inline: 6px; }
   thead th:first-child, tbody td:first-child { padding-left: 0; }
@@ -279,6 +312,9 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   td.tp .copy span { display: none; }
   .finding { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 4px 10px; }
   .finding .copy { grid-column: 2 / -1; justify-self: start; margin: 0 0 0 -10px; }
+  .detail { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+  .detail-head, .detail-body { padding-inline: 16px; }
+  .service { grid-template-columns: minmax(0, 3fr) minmax(24px, 1fr) 92px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
@@ -299,6 +335,8 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   <symbol id="i-copy" viewBox="0 0 16 16"><path d="M6 6h7.5v7.5H6zM3.5 10h-1V2.5H10v1"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="m3 8.5 3.5 3.5L13 4.5"/></symbol>
   <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2 1.5 13.5h13zM8 6.5v3M8 11.5v.01"/></symbol>
+  <symbol id="i-next" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="m3.5 3.5 9 9M12.5 3.5l-9 9"/></symbol>
   <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></symbol>
 </svg>
 
@@ -408,6 +446,21 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     </div>
   </div>
 </main>
+<dialog class="detail" id="detail" aria-labelledby="detail-title">
+  <div class="detail-head">
+    <div><h2 id="detail-title" tabindex="-1" autofocus></h2><p class="sub" id="detail-summary"></p></div>
+    <button class="btn square" id="detail-close" type="button" aria-label="Close details"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="detail-body" id="detail-body">
+    <div id="detail-advice"></div>
+    <div class="detail-actions" id="detail-actions"></div>
+    <div class="part-search" id="detail-search"><label for="detail-query">Search these sources</label><input id="detail-query" type="search" placeholder="Name, owner, side, coordinates" autocomplete="off" spellcheck="false"></div>
+    <p class="count" id="detail-count" role="status"></p>
+    <ul id="detail-rows"></ul>
+    <div class="more" id="detail-more" hidden><button class="btn" type="button"></button></div>
+    <p class="note" id="detail-note"></p>
+  </div>
+</dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 
 <script>
@@ -481,7 +534,8 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     sort: { key: 'micros', direction: -1 },
     filters: { search: '', kind: '', mod: '', owner: '', dim: '' },
     sample: 0, gridLimit: GRID_PAGE, findingLimit: PAGE,
-    parts: { search: '', limit: PAGE, sort: { key: 'micros', direction: -1 } }
+    parts: { search: '', limit: PAGE, sort: { key: 'micros', direction: -1 } },
+    detail: { rows: [], finding: null, search: '', limit: PAGE }
   };
   let lanes = [];
   let listRequest = null;
@@ -504,8 +558,12 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
 
   const icon = name => svgEl('svg', { class: 'icon', 'aria-hidden': 'true' }, svgEl('use', { href: `#i-${name}` }));
 
+  // A modal dialog makes everything outside it inert and paints above it.
+  const activeLayer = () => $('detail').open ? $('detail') : document.body;
+
   function toast(text, code) {
     clearTimeout(toastTimer);
+    if ($('toast').parentNode !== activeLayer()) activeLayer().append($('toast'));
     $('toast').replaceChildren(text, ...(code ? [el('code', '', code)] : []));
     $('toast').hidden = false;
     toastTimer = setTimeout(() => { $('toast').hidden = true; }, code ? 12000 : 4000);
@@ -574,6 +632,12 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     };
   }
 
+  function readInspection(inspection) {
+    const why = typeof inspection?.why === 'string' ? inspection.why : '';
+    const fix = typeof inspection?.fix === 'string' ? inspection.fix : '';
+    return why || fix ? { why, fix } : null;
+  }
+
   // The exporter writes server warnings without a measured cost as zero impact and no tp command.
   function readFinding(item) {
     const unmeasured = item.impactUs === 0 && !item.tp;
@@ -585,10 +649,25 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     };
   }
 
-  function readFindings(diagnostics, mspt) {
+  // Older reports only carry the position of a finding, so its measured time has to identify the source there.
+  function linkRows(finding, indices, rows, byIndex) {
+    if (Array.isArray(indices)) {
+      const linked = indices.map(index => byIndex.get(index));
+      if (linked.every(Boolean)) return { rows: linked, link: 'exact' };
+    }
+    const here = finding.tp ? rows.filter(row => row.tp === finding.tp) : [];
+    const measured = micros => finding.impact !== null && micros !== null && Math.abs(micros - finding.impact) <= 0.51;
+    const exact = here.filter(row => measured(row.micros) || row.grid?.services.some(service => measured(service.micros)));
+    return exact.length === 1 ? { rows: exact, link: 'exact' } : { rows: here, link: 'position' };
+  }
+
+  function readFindings(diagnostics, mspt, rows) {
     if (!Array.isArray(diagnostics)) return null;
-    return diagnostics.filter(item => typeof item === 'string' ? item.trim() : typeof item?.title === 'string')
-      .map(item => typeof item === 'string' ? readLegacyHint(item, mspt) : readFinding(item));
+    const byIndex = new Map(rows.filter(row => row.index !== null).map(row => [row.index, row]));
+    return diagnostics.filter(item => typeof item === 'string' ? item.trim() : typeof item?.title === 'string').map(item => {
+      const finding = typeof item === 'string' ? readLegacyHint(item, mspt) : readFinding(item);
+      return { ...finding, ...linkRows(finding, item.rowIndices, rows, byIndex) };
+    });
   }
 
   function readTimeline(timeline) {
@@ -606,6 +685,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       x: entry.x, y: entry.y, z: entry.z, place: `${entry.dim} ${entry.x} ${entry.y} ${entry.z}`,
       micros: entry.us_per_tick, percent: entry.percent, calls: entry.calls, tp: entry.tp,
       facing: typeof entry.target === 'string' ? entry.target : '', grid: readGrid(entry.grid),
+      index: Number.isInteger(entry.rowIndex) ? entry.rowIndex : null, inspection: readInspection(entry.inspection),
       text: [entry.name, entry.pivot, kind === 'ae2_grid' ? 'ME Network' : '', entry.mod, entry.owner, entry.dim, entry.x, entry.y, entry.z, entry.side, entry.target].join(' ').toLowerCase()
     })));
 
@@ -633,7 +713,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       };
     });
     return {
-      raw, rows, chunks, timeline: readTimeline(raw.timeline), findings: readFindings(raw.diagnostics, raw.mspt),
+      raw, rows, chunks, inspected: rows.some(row => row.inspection), timeline: readTimeline(raw.timeline), findings: readFindings(raw.diagnostics, raw.mspt, rows),
       legacyFindings: Array.isArray(raw.diagnostics) && raw.diagnostics.some(item => typeof item === 'string')
     };
   }
@@ -672,7 +752,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     const area = el('textarea', 'sr');
     area.value = text;
     area.readOnly = true;
-    document.body.append(area);
+    activeLayer().append(area);
     area.select();
     const copied = document.execCommand('copy');
     area.remove();
@@ -855,13 +935,20 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
   }
 
   function findingItem(finding, marker) {
-    const title = el('h3', '', finding.title);
+    const open = el('button', 'open', finding.title);
+    open.type = 'button';
+    open.setAttribute('aria-haspopup', 'dialog');
+    open.addEventListener('click', () => openFinding(finding));
+    const title = el('h3', '', open);
     if (finding.ae2) title.append(el('span', 'tag', 'AE2'));
     const body = el('div', '', title);
     const where = [finding.owner && `Owned by ${finding.owner}`, finding.location].filter(Boolean).join(', ');
     if (where) body.append(el('p', 'sub', where));
     if (finding.why) body.append(el('p', 'sub why', finding.why));
     if (finding.fix) body.append(el('p', 'fix', el('strong', '', 'Fix: '), finding.fix));
+    const hint = el('span', 'hint', finding.rows.length ? `Show ${plural(finding.rows.length, 'source')}` : 'Show details', icon('next'));
+    hint.setAttribute('aria-hidden', 'true');
+    body.append(hint);
     const impact = el('div', 'num impact', finding.unmeasured ? 'Not measured' : finding.percent === null ? 'Unknown' : `${decimal.format(finding.percent)}% of tick`);
     if (finding.impact !== null) impact.append(el('div', 'sub', `${whole.format(finding.impact)} µs`));
     const item = el('li', 'finding', el('span', 'rank', marker), body, impact);
@@ -890,6 +977,96 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       empty.hidden = all.length > 0;
       empty.textContent = findings ? 'The scan found nothing to report.' : 'This report was saved without diagnostics. Run a new scan to get them.';
     }
+  }
+
+  function advice(item, label = 'Why') {
+    const entries = [[label, item?.why], ['What to change', item?.fix]].filter(([, text]) => text);
+    return entries.length ? [el('dl', 'advice', ...entries.flatMap(([name, text]) => [el('dt', '', name), el('dd', '', text)]))] : [];
+  }
+
+  const commandLine = tp => el('div', 'command', el('code', '', tp), copyButton(tp, 'Copy'));
+
+  function sourceItem(row, open) {
+    const tab = TABS.find(item => Object.hasOwn(item.kinds, row.kind));
+    const facts = [tab ? tab.kinds[row.kind] : row.kind, row.side && `${row.side} side`, row.facing && `facing ${row.facing}`,
+      row.owner ? `owned by ${row.owner}` : 'no known claim', plural(row.calls, 'call')].filter(Boolean).join(', ');
+    const item = el('li', 'source', el('div', 'source-head',
+      el('div', '', el('h3', '', row.name), ...pivotLine(row), el('div', 'sub', facts)),
+      el('div', 'num impact', `${precise.format(row.micros)} µs`, el('div', 'sub', `${precise.format(row.percent)}% of tick`))));
+    const single = state.data.findings?.find(finding => finding.link === 'exact' && finding.rows.length === 1 && finding.rows[0] === row);
+    // An inspection is only the state after the scan, so the finding about the measured time goes first.
+    const observed = row.inspection && !single?.why.includes(row.inspection.why) ? advice(row.inspection, 'Why (observed state)') : [];
+    const reason = [...(single === state.detail.finding ? [] : advice(single)), ...observed];
+    item.append(...reason);
+    if (row.kind === 'ae2_grid' && row.grid) {
+      const { nodes, storageBuses, activeCpus } = row.grid;
+      const services = el('details', '', el('summary', '', 'Measured time per service'),
+        figures('', [['Nodes', nodes], ['Storage buses', storageBuses], ['Active CPUs', activeCpus]].map(([name, value]) => [name, formatKnown(whole, value)])),
+        serviceList(row.grid));
+      services.open = open;
+      item.append(services);
+    } else if (!reason.length && state.data.inspected && !single) {
+      item.append(el('p', 'sub', 'The scan recorded only the time of this source.'));
+    }
+    item.append(commandLine(row.tp));
+    return item;
+  }
+
+  function renderDetail() {
+    const { rows, search, limit } = state.detail;
+    const found = textMatcher(search);
+    const matching = rows.filter(row => found(row.text));
+    $('detail-rows').replaceChildren(...matching.slice(0, limit).map((row, index) => sourceItem(row, index === 0)));
+    $('detail-count').hidden = !rows.length;
+    $('detail-count').textContent = matching.length > limit ? `Showing ${whole.format(limit)} of ${plural(matching.length, 'source')}, most expensive first`
+      : matching.length ? plural(matching.length, 'source') : 'No sources match this search.';
+    $('detail-more').hidden = matching.length <= limit;
+    $('detail-more').firstChild.textContent = `Show ${Math.min(PAGE, matching.length - limit)} more`;
+  }
+
+  function openDetail({ title, summary, rows, finding = null, advised = finding, actions = [], note = '' }) {
+    state.detail = { rows: sortRows([...rows], { key: 'micros', direction: -1 }), finding: advised, search: '', limit: PAGE };
+    const notes = [note, rows.length && !state.data.inspected && 'This report was saved without the reason per source. Run a new scan to record it.',
+      ['ae2_grid', 'ae2_node'].every(kind => rows.some(row => row.kind === kind)) && 'ME Network time includes the time of its parts, so they should not be added together.'];
+    $('detail-title').textContent = title;
+    $('detail-summary').textContent = summary;
+    $('detail-advice').replaceChildren(...advice(advised));
+    $('detail-actions').replaceChildren(...actions);
+    $('detail-search').hidden = rows.length <= PAGE;
+    $('detail-query').value = '';
+    $('detail-note').textContent = notes.filter(Boolean).join(' ');
+    renderDetail();
+    $('detail').showModal();
+    $('detail-body').scrollTop = 0;
+  }
+
+  function openFinding(finding) {
+    const { rows, link } = finding;
+    const note = link === 'exact' ? rows.length ? '' : 'This finding is not tied to single blocks.'
+      : finding.unmeasured ? 'The scan did not measure this per block.'
+        : rows.length ? 'This report did not record which sources belong to this finding. The list shows everything measured at its position.'
+          : 'This report did not record which sources belong to this finding.';
+    openDetail({
+      title: finding.title, rows, finding, note,
+      summary: [finding.unmeasured ? 'Cost not measured' : finding.impact === null ? '' : `${whole.format(finding.impact)} µs per tick`,
+        finding.percent === null ? '' : `${decimal.format(finding.percent)}% of tick`, finding.owner && `owned by ${finding.owner}`, finding.location].filter(Boolean).join(', '),
+      actions: finding.tp && rows.length !== 1 ? [commandLine(finding.tp)] : []
+    });
+  }
+
+  function openMod(mod) {
+    const rows = state.data.rows.filter(row => row.mod === mod.mod);
+    const total = state.data.findings?.find(finding => finding.link === 'exact' && finding.rows.length === rows.length && finding.rows.every(row => row.mod === mod.mod));
+    const filter = el('button', 'btn', state.filters.mod === `=${mod.mod}` ? 'Stop filtering Lag sources by this mod' : 'Filter Lag sources by this mod');
+    filter.type = 'button';
+    filter.addEventListener('click', () => {
+      $('detail').close();
+      pickMod(mod.mod);
+    });
+    openDetail({
+      title: mod.mod, rows, advised: total || null, actions: [filter],
+      summary: `${decimal.format(mod.us_per_tick)} µs per tick, ${decimal.format(mod.percent)}% of tick, ${plural(mod.sources, 'source')}`
+    });
   }
 
   function selectView(id) {
@@ -978,11 +1155,12 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
       const fill = el('i');
       fill.style.width = `${largest > 0 ? mod.us_per_tick / largest * 100 : 0}%`;
       const pick = el('button', 'mod-pick', el('span', 'mod-name', mod.mod), el('span', 'bar', fill),
-        el('span', 'num', `${decimal.format(mod.us_per_tick)} µs`), el('span', 'num muted', `${decimal.format(mod.percent)}%`));
+        el('span', 'num', `${decimal.format(mod.us_per_tick)} µs`), el('span', 'num muted', `${decimal.format(mod.percent)}%`), icon('next'));
       pick.type = 'button';
       pick.title = `${mod.mod}: ${plural(mod.sources, 'source')}, hottest is ${mod.hottest.replace(GRID_PREFIX, 'ME Network ').trim()}`;
-      pick.setAttribute('aria-pressed', String(state.filters.mod === `=${mod.mod}`));
-      pick.addEventListener('click', () => pickMod(mod.mod));
+      pick.setAttribute('aria-haspopup', 'dialog');
+      pick.classList.toggle('filtered', state.filters.mod === `=${mod.mod}`);
+      pick.addEventListener('click', () => openMod(mod));
       return el('li', 'mod', pick, copyButton(mod.tp));
     }));
     if (!mods.length) $('mods').append(el('li', 'nothing', 'No mod used measurable time in this scan.'));
@@ -1000,10 +1178,11 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
         state.tab = TABS.find(tab => Object.hasOwn(tab.kinds, hottest.kind)).id;
         state.filters = { search: '', kind: '', mod: `=${mod}`, owner: '', dim: '' };
       }
+      $('panel').focus({ preventScroll: true });
       $('sources').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }
     for (const button of document.querySelectorAll('.mod-pick')) {
-      button.setAttribute('aria-pressed', String(!active && button.firstChild.textContent === mod));
+      button.classList.toggle('filtered', !active && button.firstChild.textContent === mod);
     }
     syncFilters();
     renderSources();
@@ -1203,6 +1382,7 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     const request = reportRequest = new AbortController();
     const summary = state.reports.find(report => report.id === id);
     state.id = id;
+    $('detail').close();
     $('picker').value = id;
     history.replaceState(null, '', `#${encodeURIComponent(id)}`);
     setDownloads(id);
@@ -1330,6 +1510,24 @@ th.tp, td.tp { width: 88px; padding-right: 0; text-align: right; }
     state.gridLimit += GRID_PAGE;
     renderGrids();
     $('grids').children[first].querySelector('button').focus({ preventScroll: true });
+  });
+  $('detail-close').addEventListener('click', () => $('detail').close());
+  $('detail').addEventListener('close', () => document.body.append($('toast')));
+  let pressed = null;
+  $('detail').addEventListener('pointerdown', event => { pressed = event.target; });
+  $('detail').addEventListener('click', event => {
+    if (event.target === $('detail') && pressed === $('detail')) $('detail').close();
+  });
+  $('detail-query').addEventListener('input', event => {
+    state.detail.search = event.target.value;
+    state.detail.limit = PAGE;
+    renderDetail();
+  });
+  $('detail-more').firstChild.addEventListener('click', () => {
+    const first = state.detail.limit;
+    state.detail.limit += PAGE;
+    renderDetail();
+    $('detail-rows').children[first].querySelector('.copy').focus({ preventScroll: true });
   });
   for (const key of ['search', 'kind', 'mod', 'owner', 'dim']) {
     $(key).addEventListener('input', event => {

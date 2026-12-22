@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.DoubleSummaryStatistics;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -80,8 +81,13 @@ public final class Exports {
         root.addProperty("gc_ms", report.gcMillis());
         root.addProperty("tracked_us_per_tick", round(breakdown.trackedMicros()));
 
+        Map<Row, Integer> rowIndices = new IdentityHashMap<>();
+        for (int i = 0; i < report.rows().size(); i++) {
+            rowIndices.put(report.rows().get(i), i);
+        }
+
         JsonArray diagnostics = new JsonArray();
-        Diagnostics.findings(report).forEach(finding -> diagnostics.add(findingJson(finding)));
+        Diagnostics.findings(report).forEach(finding -> diagnostics.add(findingJson(finding, rowIndices)));
         root.add("diagnostics", diagnostics);
 
         JsonArray timeline = new JsonArray();
@@ -111,7 +117,7 @@ public final class Exports {
         JsonObject kinds = new JsonObject();
         breakdown.kinds().forEach((kind, rows) -> {
             JsonArray entries = new JsonArray();
-            rows.forEach(row -> entries.add(rowJson(row, mspt)));
+            rows.forEach(row -> entries.add(rowJson(row, rowIndices.get(row), mspt)));
             kinds.add(kind, entries);
         });
         root.add("rows_by_kind", kinds);
@@ -126,7 +132,7 @@ public final class Exports {
         target.addProperty("tp", total.hottest().tp());
     }
 
-    private static JsonObject findingJson(Diagnostics.Finding finding) {
+    private static JsonObject findingJson(Diagnostics.Finding finding, Map<Row, Integer> rowIndices) {
         JsonObject entry = new JsonObject();
         entry.addProperty("title", finding.title());
         entry.addProperty("impactUs", round(finding.impactUs()));
@@ -137,6 +143,9 @@ public final class Exports {
         entry.addProperty("why", finding.why());
         entry.addProperty("fix", finding.fix());
         entry.addProperty("ae2", finding.ae2());
+        JsonArray indices = new JsonArray();
+        finding.rows().forEach(row -> indices.add(rowIndices.get(row)));
+        entry.add("rowIndices", indices);
         return entry;
     }
 
@@ -160,8 +169,9 @@ public final class Exports {
         return entry;
     }
 
-    private static JsonObject rowJson(Row row, double mspt) {
+    private static JsonObject rowJson(Row row, int rowIndex, double mspt) {
         JsonObject entry = new JsonObject();
+        entry.addProperty("rowIndex", rowIndex);
         entry.addProperty("name", row.displayName());
         if (row.kind().equals(GRID_KIND)) {
             entry.addProperty("pivot", row.name());
@@ -180,6 +190,12 @@ public final class Exports {
         entry.addProperty("tp", row.tp());
         if (row.grid() != null) {
             entry.add("grid", gridJson(row.grid()));
+        }
+        if (row.inspection() != null) {
+            JsonObject inspection = new JsonObject();
+            inspection.addProperty("why", row.inspection().why());
+            inspection.addProperty("fix", row.inspection().fix());
+            entry.add("inspection", inspection);
         }
         return entry;
     }
