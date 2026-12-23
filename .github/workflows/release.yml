@@ -1,4 +1,5 @@
 name: Release
+# modrinth_id: 7ihndRQW (https://modrinth.com/mod/better-lagwatch)
 
 on:
   push:
