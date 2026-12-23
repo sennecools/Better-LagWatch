@@ -5,10 +5,12 @@
 
 **Find out what is lagging your NeoForge server, where it is and how to fix it.**
 
-[![Minecraft version](https://img.shields.io/badge/minecraft-1.21.1-62B47A)](https://github.com/sennecools/Better-LagWatch)
-[![Loader](https://img.shields.io/badge/loader-NeoForge-F16436)](https://github.com/sennecools/Better-LagWatch)
-![Side](https://img.shields.io/badge/side-server--side-4FACFE)
-[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+[![CI](https://github.com/sennecools/Better-LagWatch/actions/workflows/ci.yml/badge.svg)](https://github.com/sennecools/Better-LagWatch/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/sennecools/Better-LagWatch?label=version&color=blue)](https://github.com/sennecools/Better-LagWatch/releases)
+[![Minecraft 1.21.1](https://img.shields.io/badge/minecraft-1.21.1-62B47A)](#compatibility)
+[![NeoForge 21.1.234+](https://img.shields.io/badge/NeoForge-21.1.234%2B-F16436)](#compatibility)
+[![Side: server, client optional](https://img.shields.io/badge/side-server%20%28client%20optional%29-4FACFE)](#compatibility)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
 </div>
 
@@ -23,9 +25,21 @@ and on a local web dashboard, with coordinates and a suggested fix.
 - **World scan** for admins: every loaded dimension, ranked by cost, with teleport and highlight buttons.
 - **Claim scan** for players: only shows lag inside land claimed by them or their team.
 - **Automatic scan** when the server keeps lagging, with an optional Discord alert.
-- **Web dashboard** with all saved reports. It runs inside the server; nothing else to install.
-- **Heatmap overlay** in the world, for players who also have the mod on their client.
+- **[Hotspot inspectors](#hotspot-inspectors)** that look at the worst machines and explain why they are expensive.
+- **[Heatmap overlay](#heatmap-overlay)** in the world, in the style of Observable, for players who also have the mod.
+- **[Web dashboard](#dashboard)** with all saved reports. It runs inside the server; nothing else to install.
+- **[Vercel viewer](#sharing-reports-with-the-vercel-viewer)** you can host yourself to share reports with a link.
 - **Low overhead:** machines and entities are only timed during a scan.
+
+## Quickstart
+
+1. **Add the mod.** Stop the server and put the jar from [Releases](https://github.com/sennecools/Better-LagWatch/releases)
+   in its `mods` folder. No release there yet? [Build it from source](#building-from-source).
+2. **Start the server.** This creates `config/betterlagwatch.json`. The defaults work, so you can leave it alone for now.
+3. **Run your first scan.** Join as an operator and type `/lagwatch world`. After 8 seconds, type `/lagwatch top` to see
+   the results.
+4. **Open the dashboard** at `http://127.0.0.1:8790` on the server machine. Is the server somewhere else? See
+   [Dashboard](#dashboard).
 
 ## Compatibility
 
@@ -37,14 +51,9 @@ and on a local web dashboard, with coordinates and a suggested fix.
 | Applied Energistics 2 | Optional | Cost per ME network and device |
 | Integrated Dynamics | Optional | Cost per network part |
 
-## Installation
+The [hotspot inspectors](#hotspot-inspectors) support more mods.
 
-1. **Add the mod.** Stop the server and put the jar in its `mods` folder.
-2. **Start the server.** This creates `config/betterlagwatch.json`. The defaults work, so you can leave it alone for now.
-3. **Run your first scan.** Join as an operator and type `/lagwatch world`. After 8 seconds, type `/lagwatch top` to see
-   the results.
-
-## Commands
+## Commands and permissions
 
 | Command | Who | What it does |
 |---|---|---|
@@ -63,6 +72,40 @@ sources inside their own claims.
 
 `world` and `testalert` also work from the server console. The other commands need a player. You rarely have to type
 `highlight` or `tp`: click the buttons in the chat results.
+
+## Hotspot inspectors
+
+When a scan ends, the mod looks at the most expensive supported machines as they are at that moment. The report then says
+what it found and what to change.
+
+| Mod | What is inspected |
+|---|---|
+| Applied Energistics 2, ExtendedAE | Buses and pattern providers: slots scanned, empty or full targets, items that are stuck |
+| Botany Pots | Soil and crop, full output slots, the storage below hopper pots |
+| Super Factory Manager | Timers, recent run times, labels on empty positions |
+| Create | Saws, and machines that work on a basin |
+| Just Dire Things | Clickers, block placers and fluid collectors: tick speed, area and redstone mode |
+| Mekanism | Logistical transporters: items without a destination, sides that pull |
+
+Inspectors never load chunks, and stop starting new checks after about 25 ms per scan. Machines beyond that limit are still
+listed, just without this explanation.
+
+## Heatmap overlay
+
+With the mod on your client, every measured block near you gets a coloured box with its cost per tick, similar to
+Observable. The overlay appears when your scan finishes. Admins also get it after world and automatic scans.
+
+| Colour | Cost per tick |
+|---|---|
+| Green | Less than 1 ms |
+| Yellow | 1 ms or more |
+| Orange | 2.5 ms or more |
+| Red, pulsing | 5 ms or more |
+
+- It shows sources within 64 blocks and follows you as you move, up to the 1,024 most expensive ones.
+- It shows the **last finished scan**, not live values. Scan again after a change.
+- Walls hide it, except for spectators.
+- No mod on your client? The **[Highlight]** button in chat still outlines one source at a time.
 
 ## Configuration
 
@@ -149,7 +192,28 @@ in the file and leave the rest as it is:
 
 Restart the server and run `/lagwatch testalert`. The test never pings the role.
 
-## Opening the dashboard
+### Example: online sharing
+
+First deploy your own [Vercel viewer](#sharing-reports-with-the-vercel-viewer). Then change these settings inside `webUi`
+and leave the rest as it is:
+
+```json
+{
+  "webUi": {
+    "publicViewerUrl": "https://lagwatch.example.com",
+    "uploadUrl": "https://lagwatch.example.com/api/reports",
+    "uploadToken": "the same value as UPLOAD_TOKEN on Vercel"
+  }
+}
+```
+
+Restart the server and run a scan. The chat now shows an **Open report** link.
+
+## Dashboard
+
+- **Simple view:** what to fix first, and lag by team and by mod.
+- **Technical view:** tick time, memory, a timeline, ME networks and every measured source.
+- **Downloads:** each saved report as JSON or Markdown.
 
 On the server machine itself, open `http://127.0.0.1:8790`. If the server runs elsewhere and you have SSH access, run this
 on your own computer and then open the same address there:
@@ -161,6 +225,27 @@ ssh -L 8790:127.0.0.1:8790 user@your-server
 **The dashboard has no login.** Anyone who can reach it sees every saved report, including player names and coordinates.
 Do not open its port to the internet. For access through a domain, use a reverse proxy with a password, keep the dashboard
 at the root of that domain, and set `publicBaseUrl` to its address.
+
+## Sharing reports with the Vercel viewer
+
+The [`web/`](web) folder is the same dashboard as a site you can host on Vercel, plus a small API that stores uploaded
+reports. Every shared report gets its own link: `https://<your-viewer>/r/<id>`. This is optional and off by default.
+
+With Vercel CLI 50.20.0 or newer:
+
+```sh
+cd web
+vercel link
+vercel blob create-store lagwatch-reports --access private --yes
+vercel env add UPLOAD_TOKEN production
+vercel --prod
+```
+
+`UPLOAD_TOKEN` is a secret you choose. **Without it, anyone can upload to your store.** Then
+[connect your server](#example-online-sharing). [web/README.md](web/README.md) covers the API, deleting reports and
+privacy.
+
+You can also drop a report `.json` on the viewer. That file stays in your browser.
 
 ## Reports and privacy
 
@@ -178,19 +263,36 @@ at the root of that domain, and set `publicBaseUrl` to its address.
 - Only one scan runs at a time.
 - Chat commands forget your claim scan when you log out, and every scan when the server restarts. The saved files and the
   dashboard keep them.
-- The heatmap is hidden behind walls, except for spectators.
 
-## Building
+## Building from source
 
 You need Java 21.
 
 ```sh
+git clone https://github.com/sennecools/Better-LagWatch.git
+cd Better-LagWatch
 ./gradlew build
 ```
 
-On Windows, use `.\gradlew.bat build`. The jar ends up in `build/libs`. Use the one without `-sources` in its name.
+On Windows, use `.\gradlew.bat build`. This also runs the tests. The jar ends up in `build/libs`. Use the one without
+`-sources` in its name.
 
-The built dashboard is already included. To change it, see [web/README.md](web/README.md).
+The built dashboard is already included. If you changed something in `web/`, rebuild it with Node 22 before you build the
+mod:
+
+```sh
+cd web
+npm ci
+npm run typecheck
+npm run build
+npm run sync
+```
+
+### Releasing
+
+Pushing a tag that starts with `v`, such as `v1.0.0`, builds the mod and publishes the jar as a GitHub release. The tag
+does not change the version of the mod, so first set the same number as `mod_version` in `gradle.properties` and as
+`version` in `src/main/resources/META-INF/neoforge.mods.toml`.
 
 ## License
 
