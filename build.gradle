@@ -52,8 +52,8 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-tasks.named('jar', Jar) {
-    from('LICENSE')
+tasks.withType(Jar).configureEach {
+    from('LICENSE', 'THIRD_PARTY_LICENSES')
 }
 
 tasks.withType(JavaCompile).configureEach {
