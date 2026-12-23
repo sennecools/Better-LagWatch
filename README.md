@@ -20,6 +20,16 @@ and on a local web dashboard, with coordinates and a suggested fix.
 
 **Minecraft 1.21.1** · **NeoForge 21.1.234 or newer (21.1.x)** · **Java 21** · Server-side, no client install needed
 
+## Screenshots
+
+**Simple** shows what to fix first and which bases and mods cost the most.
+
+![Simple view with a lagging server, five causes with a fix each, and lag by team and by mod](docs/screenshots/simple.png)
+
+**Technical** shows every tick of the scan, followed by each ME network and source.
+
+![Technical view with tick time statistics and a timeline of MSPT, TPS, entities and loaded chunks](docs/screenshots/technical.png)
+
 ## Features
 
 - **World scan** for admins: every loaded dimension, ranked by cost, with teleport and highlight buttons.
